@@ -1,0 +1,71 @@
+{
+    "ollama": {
+        "base_url": "http://localhost:11434",
+        "timeout": 120,
+        "max_retries": 3,
+        "retry_delay": 2.0,
+        "health_check_on_start": true
+    },
+    "models": {
+        "vision": "llava-phi3",
+        "logic": "qwen2.5-coder:1.5b",
+        "keep_alive": 0
+    },
+    "capture": {
+        "quality": 85,
+        "max_width": 1920,
+        "format": "JPEG",
+        "ocr_enabled": true,
+        "ocr_psm": 3,
+        "ocr_lang": "eng",
+        "ocr_confidence_threshold": 30,
+        "tesseract_cmd": "F:\\tesseract\\tesseract.exe",
+        "ocr_preprocess": true
+    },
+    "safety": {
+        "max_type_length": 500,
+        "require_confirm_for": ["open"],
+        "blocked_hotkeys": ["alt+f4", "ctrl+alt+delete", "ctrl+alt+del"],
+        "blocked_commands": ["format", "del /s", "rd /s", "rmdir", "shutdown", "restart"],
+        "allowed_scroll_directions": ["up", "down", "left", "right"]
+    },
+    "context": {
+        "max_history": 10,
+        "include_history_in_prompt": true,
+        "default_goal": ""
+    },
+    "hotkey": "ctrl+alt+space",
+    "gui": {
+        "width": 720,
+        "height": 640,
+        "alpha": 0.97,
+        "appearance": "dark",
+        "color_theme": "blue",
+        "colors": {
+            "bg_primary": "#0D0D1A",
+            "bg_secondary": "#12122A",
+            "accent_1": "#7B2FBE",
+            "accent_2": "#4A90E2",
+            "text_primary": "#E8E8F0",
+            "text_dim": "#8888AA",
+            "terminal_bg": "#080810",
+            "terminal_text": "#00FF41",
+            "terminal_dim": "#005C18",
+            "terminal_err": "#FF4444",
+            "btn_analyze": "#5B2C8D",
+            "btn_explain": "#1A5276",
+            "btn_continue": "#145A32",
+            "btn_text": "#FFFFFF",
+            "output_bg": "#F8F8FF",
+            "output_text": "#1A1A2E"
+        },
+        "fonts": {
+            "ui_family": "Segoe UI",
+            "terminal_family": "Consolas",
+            "size_title": 14,
+            "size_body": 12,
+            "size_terminal": 11,
+            "size_button": 12
+        }
+    }
+}

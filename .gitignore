@@ -1,0 +1,51 @@
+# Python
+__pycache__/
+.venv/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+pip-log.txt
+pip-delete-this-directory.txt
+.tox/
+.coverage
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+.hypothesis/
+.pytest_cache/
+
+# Node
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.npm
+.eslintcache
+.stylelintcache
+dist/
+build/
+
+# Project Specific
+screenshots/*.jpg
+screenshots/*.png
+*.log
+os_agent.log
+smart_desktop_ai.log
+training/results/
+training/data/
+**/__pycache__
+params.json
+test_out.log
+test_output.txt
+verify_output.txt
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
