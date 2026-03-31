@@ -139,5 +139,3 @@ The project includes a specialized training module for fine-tuning vision models
 - **ONNX Export**: Models are exported to ONNX for fast inference in the main engine.
 
 ---
-
-<p align="center">Built with ❤️ by the Smart Desktop AI Team</p>
