@@ -1,8 +1,4 @@
-# 🤖 Smart Desktop AI — Advanced OS Agent (v4)
-
-[![Status](https://img.shields.io/badge/Status-Active-brightgreen?style=for-the-badge)](https://github.com/SwaranPaul/smart-desktop-ai)
-[![License: ISC](https://img.shields.io/badge/License-ISC-blue.svg?style=for-the-badge)](https://opensource.org/licenses/ISC)
-[![Repo](https://img.shields.io/badge/Repository-GitHub-lightgrey?style=for-the-badge)](https://github.com/SwaranPaul/smart-desktop-ai.git)
+# 🤖 Smart Desktop AI 
 
 **Smart Desktop AI** is a state-of-the-art, high-performance desktop assistant designed for seamless screen understanding and direct interaction with your OS. Unlike traditional LLMs, it "sees" your screen via a sophisticated vision pipeline and interacts with your applications using direct mouse and keyboard control, all while operating locally for maximum privacy and low latency.
 
