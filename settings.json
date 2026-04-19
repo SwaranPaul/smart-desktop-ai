@@ -1,15 +1,15 @@
 {
     "ollama": {
         "base_url": "http://localhost:11434",
-        "timeout": 120,
+        "timeout": 300,
         "max_retries": 3,
         "retry_delay": 2.0,
         "health_check_on_start": true
     },
     "models": {
-        "vision": "llava-phi3",
-        "logic": "qwen2.5-coder:1.5b",
-        "keep_alive": 0
+        "vision": "moondream",
+        "logic": "phi3",
+        "keep_alive": 300
     },
     "capture": {
         "quality": 85,
@@ -18,7 +18,7 @@
         "ocr_enabled": true,
         "ocr_psm": 3,
         "ocr_lang": "eng",
-        "ocr_confidence_threshold": 30,
+        "ocr_confidence_threshold": 50,
         "tesseract_cmd": "F:\\tesseract\\tesseract.exe",
         "ocr_preprocess": true
     },

@@ -8,28 +8,28 @@ datasets:
     root: "./screenshots"
     enabled: true
     max_samples: null          # null = use all available
-    augment_factor: 20         # 26 × 20 = ~520 training samples
+    augment_factor: 30         # 26 × 30 = ~780 training samples
     tesseract_cmd: "F:\\tesseract\\tesseract.exe"
 
   icdar2015:
     root: "./training/data/icdar2015"
-    enabled: true
+    enabled: false
     max_samples: null
 
   cocotext:
     root: "./training/data/cocotext"
-    enabled: true
+    enabled: false
     max_samples: 5000          # Subset for manageable training
 
   rvlcdip:
     root: "./training/data/rvlcdip"
-    enabled: true
+    enabled: false             # Disabled — dataset is 40GB+, exceeds C: drive space
     max_samples: 10000         # 10K subset (full = 400K)
 
   funsd:
     root: "./training/data/funsd"
     enabled: true
-    augment_factor: 5          # 199 × 5 = ~995 training samples
+    augment_factor: 10         # 199 × 10 = ~1990 training samples (boosted)
 
 # ── Model architecture ────────────────────────────────────────
 model:

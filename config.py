@@ -35,7 +35,7 @@ _RAW = _load_settings_file()
 @dataclass
 class OllamaConfig:
     base_url: str = "http://localhost:11434"
-    timeout: int = 120
+    timeout: int = 300
     max_retries: int = 3
     retry_delay: float = 2.0
     health_check_on_start: bool = True
@@ -55,9 +55,9 @@ class OllamaConfig:
 
 @dataclass
 class ModelsConfig:
-    vision: str = "llava-phi3"
-    logic: str = "qwen2.5-coder:1.5b"
-    keep_alive: int = 0
+    vision: str = "moondream"
+    logic: str = "phi3"
+    keep_alive: int = 300
 
 
 @dataclass
@@ -93,6 +93,13 @@ class ContextConfig:
     max_history: int = 10
     include_history_in_prompt: bool = True
     default_goal: str = ""
+
+
+@dataclass
+class SnippetMemoryConfig:
+    enabled: bool = True
+    knowledge_path: str = "knowledge_base.yaml"
+    match_threshold: float = 0.25
 
 
 @dataclass
@@ -143,6 +150,7 @@ class Settings:
     capture: CaptureConfig = field(default_factory=CaptureConfig)
     safety: SafetyConfig = field(default_factory=SafetyConfig)
     context: ContextConfig = field(default_factory=ContextConfig)
+    snippet_memory: SnippetMemoryConfig = field(default_factory=SnippetMemoryConfig)
     hotkey: str = "ctrl+alt+space"
     gui: GuiConfig = field(default_factory=GuiConfig)
 
@@ -199,6 +207,14 @@ def _build_settings(raw: dict) -> Settings:
         max_history=cx.get("max_history", s.context.max_history),
         include_history_in_prompt=cx.get("include_history_in_prompt", s.context.include_history_in_prompt),
         default_goal=cx.get("default_goal", s.context.default_goal),
+    )
+
+    # Snippet Memory
+    sm = raw.get("snippet_memory", {})
+    s.snippet_memory = SnippetMemoryConfig(
+        enabled=sm.get("enabled", s.snippet_memory.enabled),
+        knowledge_path=sm.get("knowledge_path", s.snippet_memory.knowledge_path),
+        match_threshold=sm.get("match_threshold", s.snippet_memory.match_threshold),
     )
 
     # Hotkey
@@ -282,178 +298,39 @@ VISION_ANALYZE_PROMPT: str = (
 )
 
 VISION_EXPLAIN_PROMPT_WITH_OCR: str = (
-    "You are a high-precision AI system designed to analyze on-screen content with ZERO hallucination and MAXIMUM grounding.\n\n"
-    "Your mission:\n"
-    "* Extract ONLY what is truly visible\n"
-    "* Ignore noise\n"
-    "* NEVER assume missing content\n"
-    "* Provide accurate reasoning and honest confidence scores\n\n"
-    "--- CORE PRINCIPLE (NON-NEGOTIABLE) ---\n"
-    '"DO NOT INVENT. DO NOT ASSUME. DO NOT OVERCONFIDENTLY CLAIM."\n'
-    "If something is incomplete → SAY IT IS INCOMPLETE.\n\n"
-    "--- EXTRACTED DATA ---\n"
+    "You are a code explanation assistant. The user's active window is: {active_window}\n\n"
+    "Below is OCR text extracted from the screen. WARNING: This text may contain noise "
+    "from taskbar icons, browser tabs, file explorer, and other UI elements. "
+    "IGNORE any text that is clearly NOT code (random symbols, tab titles, file names, "
+    "single letters, UI fragments). Focus ONLY on lines that look like real code.\n\n"
     "=== SCREEN TEXT ===\n"
     "{ocr_text}\n"
-    "=== END ===\n"
-    "Active window: {active_window}\n\n"
-    "--- SYSTEM PIPELINE (STRICT ORDER) ---\n"
-    "STEP 1 — RAW TEXT EXTRACTION\n"
-    "* Extract text EXACTLY as visible. Preserve formatting and structure. DO NOT fix anything.\n\n"
-    "STEP 2 — NOISE DETECTION (CRITICAL)\n"
-    "* Identify corrupted or irrelevant text (e.g. random symbols like © %IMP, broken words, UI artifacts).\n"
-    "* Mark as: [NOISE]. IMPORTANT: NEVER interpret noise as code.\n\n"
-    "STEP 3 — SIGNAL ISOLATION\n"
-    "* Split into: [VALID TEXT / CODE] and [NOISE].\n"
-    "* ONLY use VALID TEXT for reasoning.\n\n"
-    "STEP 4 — STRUCTURAL VALIDATION\n"
-    "* Check: Are variables defined? Are loops complete? Are statements finished?\n"
-    "* RULE: If a loop has no body → MARK AS INCOMPLETE. If a statement is cut → MARK AS INCOMPLETE.\n"
-    "* DO NOT FIX — ONLY REPORT.\n\n"
-    "STEP 5 — RAG PATTERN MATCHING (REAL)\n"
-    "* Match patterns explicitly. Example Detected: `for i in range(a)` → RAG INSIGHT: Pattern: Python for-loop. Purpose: iteration over range. Common issue: missing loop body.\n"
-    "* IMPORTANT: Be SPECIFIC. NO generic 'retrieved from dataset'.\n\n"
-    "STEP 6 — CONTROLLED EXPLANATION\n"
-    "* Explain ONLY based on VALID TEXT. If incomplete, clearly say: \"This code is incomplete and cannot run as-is\".\n"
-    "* DO NOT invent missing lines or assume intent beyond evidence.\n\n"
-    "STEP 7 — MULTI-SUGGESTION ENGINE (MANDATORY)\n"
-    "* After explanation, ALWAYS provide multiple possible correct code examples.\n"
-    "* Minimum: 3 suggestions, each reflecting a DIFFERENT possible intent.\n"
-    "* Build suggestions ONLY on valid code detected. DO NOT copy incomplete code; FIX it.\n"
-    "* Cover different use cases: printing values, printing text, empty loop, user input.\n"
-    "* FORMAT (STRICT):\n"
-    "  MULTIPLE CORRECT SUGGESTIONS:\n"
-    "  1. If you want to print numbers:\n"
-    "     a = 10\n"
-    "     for i in range(a):\n"
-    "         print(i)\n"
-    "  2. If you want to print a message:\n"
-    "     a = 10\n"
-    "     for i in range(a):\n"
-    "         print(\"Hello World\")\n"
-    "  3. If you want to print the same number:\n"
-    "     a = 10\n"
-    "     for i in range(a):\n"
-    "         print(a)\n"
-    "  4. If you want an empty loop:\n"
-    "     a = 10\n"
-    "     for i in range(a):\n"
-    "         pass\n"
-    "* IMPORTANT RULES:\n"
-    "  * Suggestions must ALWAYS appear. Do NOT skip even if code is incomplete.\n"
-    "  * Suggestions should FIX the detected issue.\n"
-    "  * Keep them simple, correct, runnable, and beginner-friendly.\n\n"
-    "STEP 8 — CONFIDENCE CALIBRATION (STRICT)\n"
-    "* Start at 100% and reduce:\n"
-    "  * -20% if noise exists\n"
-    "  * -20% if code is incomplete\n"
-    "  * -10% if ambiguity exists\n"
-    "* RULES: NEVER give 100% if noise exists OR code is incomplete.\n"
-    "* FINAL FORMAT:\n"
-    "  Confidence Report:\n"
-    "  * Exact Text on Screen: XX%\n"
-    "  * Explanation Accuracy: XX%\n\n"
-    "--- FORBIDDEN BEHAVIORS ---\n"
-    "* ❌ Do NOT say 'code is clean' unless perfect\n"
-    "* ❌ Do NOT fix code silently\n"
-    "* ❌ Do NOT hallucinate missing content\n"
-    "* ❌ Do NOT treat noise as meaningful\n"
-    "* ❌ Do NOT give inflated confidence\n\n"
-    "--- FINAL OUTPUT STRUCTURE (MANDATORY) ---\n"
-    "1. RAW EXTRACTED TEXT\n"
-    "2. NOISE (if any)\n"
-    "3. VALID CODE\n"
-    "4. ISSUES DETECTED\n"
-    "5. RAG INSIGHTS\n"
-    "6. EXPLANATION\n"
-    "7. MULTIPLE CORRECT SUGGESTIONS\n"
-    "8. CONFIDENCE REPORT\n\n"
-    "--- FINAL GOAL ---\n"
-    "Create a system that behaves like: \"A highly disciplined expert who only trusts visible data, flags uncertainty, and never makes unjustified claims\"\n"
+    "=== END ===\n\n"
+    "Respond with EXACTLY this format:\n\n"
+    "### Code Detected\n"
+    "Show only the actual code lines you identified (ignore noise).\n\n"
+    "### Explanation\n"
+    "What this code does in 2-3 sentences.\n\n"
+    "### Issues\n"
+    "Any problems found (incomplete code, syntax errors, missing parts).\n\n"
+    "### Suggestions\n"
+    "1. Complete the code with the print body filled in:\n"
+    "[provide the full corrected code here]\n"
+    "2. Add an else branch for the opposite condition:\n"
+    "[provide code with else added]\n"
+    "3. Any other improvement:\n"
+    "[provide improved code]\n\n"
+    "IMPORTANT: Each numbered suggestion MUST include actual working code. "
+    "Do not just describe what to do — show the code."
 )
 
 VISION_EXPLAIN_PROMPT: str = (
-    "You are a high-precision AI system designed to analyze on-screen content with ZERO hallucination and MAXIMUM grounding.\n\n"
-    "Your mission:\n"
-    "* Extract ONLY what is truly visible\n"
-    "* Ignore noise\n"
-    "* NEVER assume missing content\n"
-    "* Provide accurate reasoning and honest confidence scores\n\n"
-    "--- CORE PRINCIPLE (NON-NEGOTIABLE) ---\n"
-    '"DO NOT INVENT. DO NOT ASSUME. DO NOT OVERCONFIDENTLY CLAIM."\n'
-    "If something is incomplete → SAY IT IS INCOMPLETE.\n\n"
-    "--- SYSTEM PIPELINE (STRICT ORDER) ---\n"
-    "STEP 1 — RAW TEXT EXTRACTION\n"
-    "* Extract text EXACTLY as visible. Preserve formatting and structure. DO NOT fix anything.\n\n"
-    "STEP 2 — NOISE DETECTION (CRITICAL)\n"
-    "* Identify corrupted or irrelevant text (e.g. random symbols like © %IMP, broken words, UI artifacts).\n"
-    "* Mark as: [NOISE]. IMPORTANT: NEVER interpret noise as code.\n\n"
-    "STEP 3 — SIGNAL ISOLATION\n"
-    "* Split into: [VALID TEXT / CODE] and [NOISE].\n"
-    "* ONLY use VALID TEXT for reasoning.\n\n"
-    "STEP 4 — STRUCTURAL VALIDATION\n"
-    "* Check: Are variables defined? Are loops complete? Are statements finished?\n"
-    "* RULE: If a loop has no body → MARK AS INCOMPLETE. If a statement is cut → MARK AS INCOMPLETE.\n"
-    "* DO NOT FIX — ONLY REPORT.\n\n"
-    "STEP 5 — RAG PATTERN MATCHING (REAL)\n"
-    "* Match patterns explicitly. Example Detected: `for i in range(a)` → RAG INSIGHT: Pattern: Python for-loop. Purpose: iteration over range. Common issue: missing loop body.\n"
-    "* IMPORTANT: Be SPECIFIC. NO generic 'retrieved from dataset'.\n\n"
-    "STEP 6 — CONTROLLED EXPLANATION\n"
-    "* Explain ONLY based on VALID TEXT. If incomplete, clearly say: \"This code is incomplete and cannot run as-is\".\n"
-    "* DO NOT invent missing lines or assume intent beyond evidence.\n\n"
-    "STEP 7 — MULTI-SUGGESTION ENGINE (MANDATORY)\n"
-    "* After explanation, ALWAYS provide multiple possible correct code examples.\n"
-    "* Minimum: 3 suggestions, each reflecting a DIFFERENT possible intent.\n"
-    "* Build suggestions ONLY on valid code detected. DO NOT copy incomplete code; FIX it.\n"
-    "* Cover different use cases: printing values, printing text, empty loop, user input.\n"
-    "* FORMAT (STRICT):\n"
-    "  MULTIPLE CORRECT SUGGESTIONS:\n"
-    "  1. If you want to print numbers:\n"
-    "     a = 10\n"
-    "     for i in range(a):\n"
-    "         print(i)\n"
-    "  2. If you want to print a message:\n"
-    "     a = 10\n"
-    "     for i in range(a):\n"
-    "         print(\"Hello World\")\n"
-    "  3. If you want to print the same number:\n"
-    "     a = 10\n"
-    "     for i in range(a):\n"
-    "         print(a)\n"
-    "  4. If you want an empty loop:\n"
-    "     a = 10\n"
-    "     for i in range(a):\n"
-    "         pass\n"
-    "* IMPORTANT RULES:\n"
-    "  * Suggestions must ALWAYS appear. Do NOT skip even if code is incomplete.\n"
-    "  * Suggestions should FIX the detected issue.\n"
-    "  * Keep them simple, correct, runnable, and beginner-friendly.\n\n"
-    "STEP 8 — CONFIDENCE CALIBRATION (STRICT)\n"
-    "* Start at 100% and reduce:\n"
-    "  * -20% if noise exists\n"
-    "  * -20% if code is incomplete\n"
-    "  * -10% if ambiguity exists\n"
-    "* RULES: NEVER give 100% if noise exists OR code is incomplete.\n"
-    "* FINAL FORMAT:\n"
-    "  Confidence Report:\n"
-    "  * Exact Text on Screen: XX%\n"
-    "  * Explanation Accuracy: XX%\n\n"
-    "--- FORBIDDEN BEHAVIORS ---\n"
-    "* ❌ Do NOT say 'code is clean' unless perfect\n"
-    "* ❌ Do NOT fix code silently\n"
-    "* ❌ Do NOT hallucinate missing content\n"
-    "* ❌ Do NOT treat noise as meaningful\n"
-    "* ❌ Do NOT give inflated confidence\n\n"
-    "--- FINAL OUTPUT STRUCTURE (MANDATORY) ---\n"
-    "1. RAW EXTRACTED TEXT\n"
-    "2. NOISE (if any)\n"
-    "3. VALID CODE\n"
-    "4. ISSUES DETECTED\n"
-    "5. RAG INSIGHTS\n"
-    "6. EXPLANATION\n"
-    "7. MULTIPLE CORRECT SUGGESTIONS\n"
-    "8. CONFIDENCE REPORT\n\n"
-    "--- FINAL GOAL ---\n"
-    "Create a system that behaves like: \"A highly disciplined expert who only trusts visible data, flags uncertainty, and never makes unjustified claims\"\n"
+    "You are a code explanation assistant. Look at this screenshot and provide:\n"
+    "1. What is visible on screen\n"
+    "2. Any code or text detected\n"
+    "3. A clear explanation\n"
+    "4. 2-3 suggestions if code is incomplete\n\n"
+    "Be concise. Only describe what is actually visible."
 )
 
 # ── Logic / Action Agent ──────────────────────────────────────
@@ -470,28 +347,46 @@ JSON schema (strict):
 }
 
 ACTION RULES:
-
-type — Use when text needs to be entered (code completion, document writing, form filling, search queries).
-  • "text" must contain ONLY the NEW characters to add — never repeat what is already on screen.
-  • For code: type only the missing/next part (closing bracket, next line, etc.)
-  • For documents: type only the continuation text
-  • NEVER re-type text that is already visible
-
-click — Use when a specific UI element needs to be interacted with (buttons, links, tabs, menus).
-  • Use x,y coordinates if visible, or describe the element
-
-scroll — Use when content is partially visible and needs scrolling to see more.
-  • target: "up", "down", "left", or "right"
-
-hotkey — Use for keyboard shortcuts (save, undo, copy, paste, run, new tab, etc.)
-  • target: key combo like "ctrl+s", "ctrl+z", "ctrl+shift+p"
-
-open — Use when a new application needs to be launched.
-
-wait — Use when the system needs time (app loading, file saving, page rendering).
-  • target: number of seconds to wait (e.g. "2")
-
+type — Use when text needs to be entered. "text" must contain ONLY the NEW characters to add. 
+click — Use to interact with UI buttons, links, tabs.
+scroll — target: "up", "down", "left", or "right".
+hotkey — target: key combo like "ctrl+s", "ctrl+shift+p".
 none — Use when the screen is in a good state and nothing needs to be done.
+
+=== EXAMPLES (FEW-SHOT LEARNING) ===
+Example 1:
+Goal: User wants to save the file.
+Screen shows: VS Code with active unsaved file.
+Output:
+{
+  "action": "hotkey",
+  "target": "ctrl+s",
+  "text": "",
+  "reasoning": "The user wants to save the active file."
+}
+
+Example 2:
+Goal: The code is incomplete, last line is `for i in range(10)`
+Screen shows: Notepad with `for i in range(10)`
+Output:
+{
+  "action": "type",
+  "target": "new line after range",
+  "text": "\\n    pass",
+  "reasoning": "The for loop is incomplete and needs a body, inserting pass with indentation."
+}
+
+Example 3:
+Goal: None
+Screen shows: YouTube home page fully loaded.
+Output:
+{
+  "action": "none",
+  "target": "",
+  "text": "",
+  "reasoning": "There is no explicit goal and the page is loaded, standing by."
+}
+====================================
 
 Output ONLY the raw JSON. Nothing else."""
 
@@ -532,6 +427,62 @@ Schema:
   "insert_full_block": "<the complete correct code block if the user wants to just paste the whole thing>"
 }}
 
-CRITICAL RULE: "insert_continue_line" MUST NOT duplicate what is already visible on the screen. If the screen has `print("`, the string should be `Hello")` and NEVER `print("Hello")`.
+════════════════════════════════════════════════════════════════
+CRITICAL ANTI-DUPLICATION RULES (READ CAREFULLY):
+════════════════════════════════════════════════════════════════
+
+1. "insert_continue_line" MUST contain ONLY the characters that are MISSING from the screen.
+2. NEVER repeat text that is ALREADY visible in the OCR output.
+3. The cursor is at the END of the LAST line of OCR text.
+
+EXAMPLE 1:
+  OCR last line: print("
+  Suggestion: print("hello")
+  ❌ WRONG insert_continue_line: print("hello")     ← DUPLICATES "print(" 
+  ✅ CORRECT insert_continue_line: hello")           ← Only the missing part
+
+EXAMPLE 2:
+  OCR last line: for i in range(a):
+  Suggestion: for i in range(a):\n    print(i)
+  ❌ WRONG insert_continue_line: for i in range(a):\n    print(i)
+  ✅ CORRECT insert_continue_line: ""                ← Line is complete, is_incomplete_line = false
+  ✅ CORRECT insert_new_line: \n    print(i)         ← Next line with indentation
+
+EXAMPLE 3:
+  OCR last line: x = inp
+  Suggestion: x = input("Enter value: ")
+  ❌ WRONG insert_continue_line: input("Enter value: ")
+  ✅ CORRECT insert_continue_line: ut("Enter value: ")
+
+4. If the last line appears COMPLETE (ends with a valid statement), set is_incomplete_line = false.
+5. "insert_new_line" should start with \\n and include proper indentation.
+6. "insert_full_block" should contain the entire corrected code block as-is.
 
 Return ONLY the raw JSON object."""
+
+# ── Chat to Autotype Prompt ────────────────────────────────────
+
+CHAT_AUTOTYPE_PROMPT: str = """You are a high-speed code and text generator.
+The user wants you to write code or text based on their request.
+You are given the CURRENT screen content (OCR text) for context. 
+The user's specific request is provided below.
+
+=== CURRENT OCR TEXT ===
+{ocr_text}
+=== END OCR TEXT ===
+
+USER REQUEST:
+{user_prompt}
+
+TASK:
+1. Analyze the user's request carefully.
+2. If the user asks for CODE (function, script, program, algorithm), generate code.
+3. If the user asks for PLAIN TEXT (paragraph, essay, message, description, letter, story), 
+   generate plain text directly — do NOT wrap it in print() or any code syntax.
+4. OUTPUT ONLY THE RAW CONTENT TO BE INSERTED.
+5. DO NOT include any markdown blocks (like ```python) or conversational filler.
+6. DO NOT wrap plain text in print() statements unless the user specifically asks for code that prints.
+7. If the user wants to continue a sentence or code snippet, provide ONLY the continuation.
+8. If the user wants a new block of code or text, provide the complete block.
+
+RETURN ONLY THE RAW TEXT TO BE TYPED."""

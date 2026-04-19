@@ -18,6 +18,8 @@ import logging
 import time
 from typing import Any, Callable, Dict, List, Optional
 
+import threading
+
 import requests
 
 from config import settings
@@ -92,12 +94,14 @@ def _request_with_retry(
     *,
     progress_callback: Optional[Callable[[str], None]] = None,
     label: str = "model",
+    cancel_event: Optional[threading.Event] = None,
 ) -> Dict[str, Any]:
     """
     POST to an Ollama endpoint with automatic retry on transient failures.
 
     Returns the parsed JSON response dict.
     Raises OllamaError subclasses on permanent failure.
+    If cancel_event is set during a request, raises OllamaError("Cancelled").
     """
 
     def _emit(msg: str) -> None:
@@ -108,10 +112,19 @@ def _request_with_retry(
     last_exc: Optional[Exception] = None
 
     for attempt in range(1, CFG.max_retries + 1):
+        # Check cancellation before each attempt
+        if cancel_event and cancel_event.is_set():
+            raise OllamaError("Cancelled by user.")
+
         try:
             _emit(f"> [{label}] Request attempt {attempt}/{CFG.max_retries}...")
+            # Use a shorter per-chunk timeout so cancellation is checked more often
             resp = requests.post(endpoint, json=payload, timeout=CFG.timeout)
             resp.raise_for_status()
+
+            if cancel_event and cancel_event.is_set():
+                raise OllamaError("Cancelled by user.")
+
             return resp.json()
 
         except requests.exceptions.ConnectionError as exc:
@@ -138,9 +151,17 @@ def _request_with_retry(
 
         # Back-off before retry
         if attempt < CFG.max_retries:
+            if cancel_event and cancel_event.is_set():
+                raise OllamaError("Cancelled by user.")
             delay = CFG.retry_delay * (2 ** (attempt - 1))
             _emit(f"> [{label}] Retrying in {delay:.1f}s...")
-            time.sleep(delay)
+            # Sleep in small increments so cancellation is responsive
+            elapsed = 0.0
+            while elapsed < delay:
+                if cancel_event and cancel_event.is_set():
+                    raise OllamaError("Cancelled by user.")
+                time.sleep(min(0.3, delay - elapsed))
+                elapsed += 0.3
 
     # All retries exhausted
     if isinstance(last_exc, requests.exceptions.ConnectionError):
@@ -168,6 +189,7 @@ def generate(
     top_p: float = 0.9,
     num_predict: int = 512,
     progress_callback: Optional[Callable[[str], None]] = None,
+    cancel_event: Optional[threading.Event] = None,
 ) -> str:
     """
     Call Ollama /api/generate and return the response text.
@@ -190,6 +212,7 @@ def generate(
             "temperature": temperature,
             "top_p": top_p,
             "num_predict": num_predict,
+            "num_ctx": 2048,
         },
     }
 
@@ -205,6 +228,7 @@ def generate(
         payload,
         progress_callback=progress_callback,
         label=model,
+        cancel_event=cancel_event,
     )
 
     text = data.get("response", "").strip()

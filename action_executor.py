@@ -110,16 +110,37 @@ def _do_click(target: str, emit: Callable) -> str:
 
 def _do_type(text: str, emit: Callable) -> str:
     """
-    Type text directly using simulated keypresses for maximum accuracy.
+    Type text via clipboard-paste for reliable special character support.
+
+    pyautogui.write() silently drops (, ), {, }, quotes, etc. on many
+    keyboard layouts.  Clipboard-paste (Ctrl+V) handles ALL characters.
+    Previous clipboard content is saved and restored after.
     """
     if not text:
         return "Type action: empty text — nothing typed."
 
-    emit(f"> Typing {len(text)} char(s) directly...")
+    emit(f"> Typing {len(text)} char(s) via clipboard...")
     try:
-        pyautogui.write(text, interval=0.01)
-        time.sleep(0.1)
-        return f"Typed directly: {repr(text[:60])}{'...' if len(text) > 60 else ''}"
+        # Save current clipboard
+        try:
+            prev_clipboard = pyperclip.paste()
+        except Exception:
+            prev_clipboard = ""
+
+        # Copy the text to insert, then paste
+        pyperclip.copy(text)
+        time.sleep(0.05)
+        pyautogui.hotkey("ctrl", "v")
+        time.sleep(0.15)
+
+        # Restore previous clipboard after a short delay
+        try:
+            time.sleep(0.3)
+            pyperclip.copy(prev_clipboard)
+        except Exception:
+            pass
+
+        return f"Typed via clipboard: {repr(text[:60])}{'...' if len(text) > 60 else ''}"
     except Exception as exc:
         emit(f"> ERROR typing: {exc}")
         return f"ERROR: {exc}"

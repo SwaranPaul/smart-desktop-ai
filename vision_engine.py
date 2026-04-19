@@ -94,20 +94,85 @@ def capture_screenshot() -> Image.Image:
 
 def preprocess_for_ocr(image: Image.Image) -> Image.Image:
     """
-    Preprocess an image to improve Tesseract accuracy.
+    Preprocess an image to improve Tesseract efficiency and accuracy.
+    - Upscale by 3x for better small character recognition
     - Convert to grayscale
-    - Enhance contrast
+    - Detect light vs dark theme and invert if needed
+    - Median filter to remove salt-and-pepper noise
+    - Adaptive binarization using Otsu-style threshold
     - Slight sharpening
     """
     if not CAP.ocr_preprocess:
         return image
 
-    gray = image.convert("L")
-    # Boost contrast — helps with light-on-dark themes
-    enhanced = ImageEnhance.Contrast(gray).enhance(1.5)
-    # Slight sharpening to crisp up text edges
-    sharpened = enhanced.filter(ImageFilter.SHARPEN)
-    return sharpened
+    # Upscale 3x using Lanczos (high quality) for small text
+    scale = 3
+    upscaled = image.resize(
+        (image.width * scale, image.height * scale), Image.LANCZOS
+    )
+
+    gray = upscaled.convert("L")
+
+    # Detect if this is a dark-themed screenshot (median pixel < 128)
+    # If so, invert so that text becomes dark-on-light (Tesseract's preferred mode)
+    import statistics
+    sampled = list(gray.getdata())
+    median_val = statistics.median(sampled[:: max(1, len(sampled) // 2000)])
+    is_dark_theme = median_val < 128
+
+    if is_dark_theme:
+        from PIL import ImageOps
+        gray = ImageOps.invert(gray)
+
+    # Boost contrast
+    enhanced = ImageEnhance.Contrast(gray).enhance(2.5)
+
+    # Median filter: removes salt-and-pepper noise without blurring text edges
+    denoised = enhanced.filter(ImageFilter.MedianFilter(size=3))
+
+    # Sharpening to crisp up text edges after denoising
+    sharpened = denoised.filter(ImageFilter.SHARPEN)
+
+    # Adaptive binarization using Otsu-style threshold detection
+    threshold = _otsu_threshold(sharpened)
+    binarized = sharpened.point(lambda x: 0 if x < threshold else 255, '1')
+
+    return binarized
+
+
+def _otsu_threshold(image: Image.Image) -> int:
+    """
+    Compute Otsu's optimal binarization threshold for a grayscale image.
+    Finds the threshold that minimizes intra-class variance (maximizes
+    inter-class variance) between foreground and background pixels.
+    """
+    histogram = image.histogram()  # 256 bins for mode L
+    total = sum(histogram)
+    if total == 0:
+        return 128
+
+    sum_all = sum(i * histogram[i] for i in range(256))
+    sum_bg = 0.0
+    weight_bg = 0
+    best_thresh = 128
+    best_var = 0.0
+
+    for t in range(256):
+        weight_bg += histogram[t]
+        if weight_bg == 0:
+            continue
+        weight_fg = total - weight_bg
+        if weight_fg == 0:
+            break
+        sum_bg += t * histogram[t]
+        mean_bg = sum_bg / weight_bg
+        mean_fg = (sum_all - sum_bg) / weight_fg
+        var_between = weight_bg * weight_fg * (mean_bg - mean_fg) ** 2
+        if var_between > best_var:
+            best_var = var_between
+            best_thresh = t
+
+    return best_thresh
 
 
 def compress_image_for_vision(image: Image.Image) -> bytes:
@@ -302,34 +367,94 @@ def clean_ocr_for_code(raw_ocr: str) -> str:
 
     filtered_lines = []
     ui_noise_patterns = [
-        r"^\s*\d+\s*$",           # lone line numbers
-        r"Ln\s*\d+.*Col\s*\d+",   # VS Code / Notepad status bar
-        r"UTF-\d+",               # encoding label
-        r"^\s*(File|Edit|View|Go|Run|Terminal|Help|Search|Window|Selection|Format)\b.*", # menu items
-        r"^\s*[\|\-]{5,}\s*$",    # separator lines from OCR artifacts
-        r"\b\d{1,2}:\d{2}\s*(?:AM|PM)\b", # time
-        r"\b\d{1,2}°[CF]\b",      # temperature / weather
-        r"^\s*ENG\s*$",           # language bar
-        r"^\s*(?:Plain text|Windows \(CRLF\)|characters)\s*.*", # status bar text
+        r"^\s*\d+\s*$",                     # lone line numbers
+        r"Ln\s*\d+.*Col\s*\d+",             # VS Code / Notepad status bar
+        r"UTF-\d+",                          # encoding label
+        r"^\s*(File|Edit|View|Go|Run|Terminal|Help|Search|Window|Selection|Format)\b.*",  # menu bars
+        r"^\s*[\|\-]{5,}\s*$",              # separator lines from OCR artifacts
+        r"\b\d{1,2}:\d{2}\s*(?:AM|PM)\b",  # time
+        r"\b\d{1,2}°[CF]\b",                # temperature / weather
+        r"^\s*ENG\s*$",                     # language bar
+        r"^\s*(?:Plain text|Windows \(CRLF\)|characters)\s*.*",  # status bar text
+        # ── NEW: expanded noise patterns ──
+        r"^\s*Explorer\s*$",                 # VS Code Explorer panel title
+        r"^\s*OUTLINE\s*$",                  # VS Code Outline panel
+        r"^\s*PROBLEMS\s*$",                 # VS Code Problems panel
+        r"^\s*OUTPUT\s*$",                   # VS Code Output panel
+        r"^\s*DEBUG CONSOLE\s*$",            # VS Code Debug Console
+        r"^\s*TERMINAL\s*$",                 # VS Code Terminal panel title
+        r"^\s*Source Control\b",             # Source control panel
+        r"^\s*Extensions\b",                 # Extensions panel
+        r"^\s*Untitled-\d+\s*$",             # Untitled file tabs
+        r"^.*\.(py|js|ts|html|css|json|md)\s*[xX×]?\s*$",  # file tab names
+        r"^\s*[>»]\s*(master|main|dev)\b",  # git branch in status bar
+        r"^\s*\d+\s*(error|warning|info)s?\b",  # problem counts
+        r"^\s*Spaces:\s*\d+",                # indentation indicator
+        r"^\s*Tab Size:\s*\d+",              # tab size indicator
+        r"^\s*(Python|JavaScript|TypeScript|HTML|CSS|JSON|Markdown)\s*$",  # language labels
+        r"^\s*(?:©|®|™).*$",                # copyright symbols / noise
+        r"^\s*[=~#\*]{4,}\s*$",              # long decorative lines
+        r"^(.{1,2})\1{3,}$",                 # repeating character runs (OCR artifacts)
+        r"^\s*\d+\s*[|│]\s*$",              # line number gutter with empty content
+        # ── Taskbar / tab title / full-screen noise ──
+        r"^\s*\w+\s*@\s*$",                  # tab titles like "Untitle @", "beginf @"
+        r"^\s*LOGIC\s*@",                    # Smart Desktop AI's own tab
+        r"^\s*os_agent\.log\s*$",            # log file tab
+        r"^\s*\d+%\s*$",                     # zoom level like "210%"
+        r"^\s*Untitle\b",                    # partial "Untitled" tab names
+        r"^\s*echo#\s*$",                    # OCR misread of UI elements
+        r"^\s*hey\s+ble\s*$",                # OCR misread fragments
+        r"^\s*H1\s+v\s*$",                   # OCR misread of UI
+        r"^\s*tet\s*$",                      # OCR fragment
+        r"^\s*sn-article\b",                 # file tab noise
+        r"^\s*bib\.txt\s*$",                 # file tab noise
+        r"^\s*author\s*$",                   # file tab noise
+        r".*@.*@.*@",                            # lines with 3+ @ symbols = concatenated taskbar
+        r"^\s*[=|]+\s",                          # lines starting with =| (window chrome border)
+        r".*©.*",                                 # lines with copyright symbol (taskbar noise)
+        r"^\s*@",                                    # lines starting with @ (UI artifact)
     ]
     noise_re = re.compile("|".join(ui_noise_patterns), re.IGNORECASE)
 
+    # Strip leading line-number gutter from code lines:
+    #   "  12  print('hello')" → "print('hello')"
+    line_number_prefix_re = re.compile(r"^\s{0,4}\d{1,4}\s{1,4}(?=[a-zA-Z_#\"\'])") 
+
     for line in raw_ocr.splitlines():
-        if not noise_re.search(line) and line.strip():
-            filtered_lines.append(line)
+        stripped = line.strip()
+        if not stripped:
+            continue
+        # Filter very short lines (1-3 chars) — almost always OCR garbage
+        # from taskbar icons, UI chrome, etc. Real code lines are longer.
+        # Exception: allow short assignment lines like 'x=1'
+        if len(stripped) <= 3 and not re.match(r'^[a-zA-Z_]\w*\s*=', stripped):
+            continue
+        # Filter lines with 2+ @ symbols — always concatenated tab/taskbar text
+        if stripped.count('@') >= 2:
+            continue
+        # Filter lines that are clearly non-code gibberish (high symbol density)
+        alpha_count = sum(1 for c in stripped if c.isalpha())
+        if len(stripped) > 10 and alpha_count < len(stripped) * 0.3:
+            continue
+        if noise_re.search(line):
+            continue
+        # Remove leading line numbers from code editor gutter
+        cleaned = line_number_prefix_re.sub("", line)
+        filtered_lines.append(cleaned)
 
     return "\n".join(filtered_lines)
 
 
-# ── Vision model query ────────────────────────────────────────
+# ── Query Models ──────────────────────────────────────────────
 
 def query_vision_model(
     prompt: str,
     image_b64: str,
     progress_callback: Optional[Callable[[str], None]] = None,
+    cancel_event=None,
 ) -> str:
     """
-    Send a prompt + base64 image to llava-phi3 via Ollama.
+    Send a prompt + base64 image to the vision model via Ollama.
     Returns the model's text response or an "ERROR: ..." string.
     """
     try:
@@ -338,7 +463,31 @@ def query_vision_model(
             prompt=prompt,
             images=[image_b64],
             temperature=0.1,
+            num_predict=150,
             progress_callback=progress_callback,
+            cancel_event=cancel_event,
+        )
+    except OllamaError as exc:
+        return f"ERROR: {exc}"
+
+def query_logic_model(
+    prompt: str,
+    progress_callback: Optional[Callable[[str], None]] = None,
+    cancel_event=None,
+) -> str:
+    """
+    Send a prompt to the logic model via Ollama (no imagery).
+    Returns the model's text response or an "ERROR: ..." string.
+    """
+    try:
+        return generate(
+            model=MODELS.logic,
+            prompt=prompt,
+            images=None,
+            temperature=0.2,
+            num_predict=400,
+            progress_callback=progress_callback,
+            cancel_event=cancel_event,
         )
     except OllamaError as exc:
         return f"ERROR: {exc}"
@@ -393,6 +542,8 @@ def capture_full_context(
     mode: str = "analyze",
     save: bool = True,
     progress_callback: Optional[Callable[[str], None]] = None,
+    image_path: Optional[str] = None,
+    cancel_event=None,
 ) -> ScreenContext:
     """
     Capture the screen and extract a full ScreenContext using both
@@ -404,12 +555,19 @@ def capture_full_context(
         if progress_callback:
             progress_callback(msg)
 
-    # ── 1. Capture ───────────────────────────────────────────
-    _emit("> Capturing screen...")
-    try:
-        raw_image = capture_screenshot()
-    except Exception as exc:
-        raise RuntimeError(f"Screenshot failed: {exc}") from exc
+    # ── 1. Capture (or load uploaded image) ───────────────────
+    if image_path:
+        _emit(f"> Loading uploaded image: {Path(image_path).name}")
+        try:
+            raw_image = Image.open(image_path).convert("RGB")
+        except Exception as exc:
+            raise RuntimeError(f"Failed to open image '{image_path}': {exc}") from exc
+    else:
+        _emit("> Capturing screen...")
+        try:
+            raw_image = capture_screenshot()
+        except Exception as exc:
+            raise RuntimeError(f"Screenshot failed: {exc}") from exc
 
     # ── 2. Save screenshot ───────────────────────────────────
     compressed = compress_image_for_vision(raw_image)
@@ -441,25 +599,28 @@ def capture_full_context(
         _emit("> WARNING: Tesseract not found — OCR disabled.")
         _emit(">   Install from: https://github.com/UB-Mannheim/tesseract/wiki")
 
-    # ── 5. Vision model — layout understanding ───────────────
+    # ── 5. AI Reasoning & Extraction ─────────────────────────
     image_b64 = image_to_base64(compressed)
 
-    if ocr_text:
-        if mode == "explain":
-            prompt = VISION_EXPLAIN_PROMPT_WITH_OCR.format(
-                ocr_text=ocr_text[:2000],
-                active_window=active_window,
-            )
-        else:
-            prompt = VISION_ANALYZE_PROMPT_WITH_OCR.format(
-                ocr_text=ocr_text[:2000],
-                active_window=active_window,
-            )
+    if mode == "explain" and ocr_text:
+        _emit("> Querying LOGIC model for detailed explanation of OCR code...")
+        prompt = VISION_EXPLAIN_PROMPT_WITH_OCR.format(
+            ocr_text=ocr_text[:2000],
+            active_window=active_window,
+        )
+        vision_notes = query_logic_model(prompt, progress_callback, cancel_event=cancel_event)
+        
+    elif ocr_text:
+        # OCR succeeded — skip the heavy vision model (moondream) entirely.
+        # OCR text IS the ground truth; moondream only adds supplementary
+        # layout context that is not worth the RAM cost on constrained systems.
+        _emit("> OCR text available — skipping vision model (using OCR as ground truth).")
+        vision_notes = f"[OCR-only mode] Active window: {active_window}. OCR extracted {len(ocr_text)} characters successfully."
+        
     else:
-        prompt = (VISION_EXPLAIN_PROMPT if mode == "explain"
-                  else VISION_ANALYZE_PROMPT)
-
-    vision_notes = query_vision_model(prompt, image_b64, progress_callback)
+        _emit("> WARNING: No OCR text. Relying fully on VISION model...")
+        prompt = (VISION_EXPLAIN_PROMPT if mode == "explain" else VISION_ANALYZE_PROMPT)
+        vision_notes = query_vision_model(prompt, image_b64, progress_callback, cancel_event=cancel_event)
 
     return ScreenContext(
         ocr_text=ocr_text,
@@ -474,22 +635,30 @@ def capture_full_context(
 
 def analyze_screen(
     progress_callback: Optional[Callable[[str], None]] = None,
+    image_path: Optional[str] = None,
+    cancel_event=None,
 ) -> Tuple[str, str, str]:
     """
     Full UI analysis.
     Returns (ocr_text, active_window, vision_notes).
     """
     ctx = capture_full_context(mode="analyze", save=True,
-                               progress_callback=progress_callback)
+                               progress_callback=progress_callback,
+                               image_path=image_path,
+                               cancel_event=cancel_event)
     return ctx.ocr_text, ctx.active_window, ctx.vision_notes
 
 
 def explain_screen(
     progress_callback: Optional[Callable[[str], None]] = None,
+    image_path: Optional[str] = None,
+    cancel_event=None,
 ) -> str:
     """Plain-English explanation. Returns formatted string."""
     ctx = capture_full_context(mode="explain", save=True,
-                               progress_callback=progress_callback)
+                               progress_callback=progress_callback,
+                               image_path=image_path,
+                               cancel_event=cancel_event)
 
     if ctx.vision_notes.startswith("ERROR:"):
         return ctx.vision_notes

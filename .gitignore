@@ -49,3 +49,8 @@ verify_output.txt
 *.swp
 *.swo
 .DS_Store
+
+*.pt
+.hf_cache/
+training/exported_models/*.pt
+training/checkpoints/*.pt

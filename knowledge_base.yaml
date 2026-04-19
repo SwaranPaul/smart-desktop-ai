@@ -1,0 +1,1312 @@
+# ============================================================
+#  Smart Desktop AI — Knowledge Base
+#  Add your daily-use code snippets here. The AI will instantly
+#  match and insert them without querying the LLM.
+#
+#  FORMAT:
+#    - id: unique_identifier
+#      intent: "what the user would ask for"
+#      keywords: "extra matching terms"
+#      code: |
+#        your exact code here
+# ============================================================
+
+templates:
+
+  # ── Python: Data Structures ──────────────────────────────────
+
+  - id: binary_search_tree
+    intent: "write a binary search tree bst data structure"
+    keywords: "bst tree node insert search inorder traversal python"
+    code: |
+      class TreeNode:
+          def __init__(self, key):
+              self.left = None
+              self.right = None
+              self.val = key
+
+      class BST:
+          def __init__(self):
+              self.root = None
+
+          def insert(self, key):
+              if self.root is None:
+                  self.root = TreeNode(key)
+              else:
+                  self._insert(self.root, key)
+
+          def _insert(self, node, key):
+              if key < node.val:
+                  if node.left is None:
+                      node.left = TreeNode(key)
+                  else:
+                      self._insert(node.left, key)
+              else:
+                  if node.right is None:
+                      node.right = TreeNode(key)
+                  else:
+                      self._insert(node.right, key)
+
+          def search(self, key):
+              return self._search(self.root, key)
+
+          def _search(self, node, key):
+              if node is None or node.val == key:
+                  return node
+              if key < node.val:
+                  return self._search(node.left, key)
+              return self._search(node.right, key)
+
+          def inorder(self):
+              result = []
+              self._inorder(self.root, result)
+              return result
+
+          def _inorder(self, node, result):
+              if node:
+                  self._inorder(node.left, result)
+                  result.append(node.val)
+                  self._inorder(node.right, result)
+
+  - id: linked_list
+    intent: "write a linked list singly linked list"
+    keywords: "linked list node append delete traverse print python"
+    code: |
+      class Node:
+          def __init__(self, data):
+              self.data = data
+              self.next = None
+
+      class LinkedList:
+          def __init__(self):
+              self.head = None
+
+          def append(self, data):
+              new_node = Node(data)
+              if not self.head:
+                  self.head = new_node
+                  return
+              current = self.head
+              while current.next:
+                  current = current.next
+              current.next = new_node
+
+          def delete(self, key):
+              current = self.head
+              if current and current.data == key:
+                  self.head = current.next
+                  return
+              prev = None
+              while current and current.data != key:
+                  prev = current
+                  current = current.next
+              if current:
+                  prev.next = current.next
+
+          def display(self):
+              current = self.head
+              while current:
+                  print(current.data, end=" -> ")
+                  current = current.next
+              print("None")
+
+  - id: stack
+    intent: "write a stack data structure implementation"
+    keywords: "stack push pop peek empty lifo python"
+    code: |
+      class Stack:
+          def __init__(self):
+              self.items = []
+
+          def push(self, item):
+              self.items.append(item)
+
+          def pop(self):
+              if not self.is_empty():
+                  return self.items.pop()
+              raise IndexError("Stack is empty")
+
+          def peek(self):
+              if not self.is_empty():
+                  return self.items[-1]
+              raise IndexError("Stack is empty")
+
+          def is_empty(self):
+              return len(self.items) == 0
+
+          def size(self):
+              return len(self.items)
+
+  - id: queue
+    intent: "write a queue data structure implementation"
+    keywords: "queue enqueue dequeue fifo front rear python"
+    code: |
+      from collections import deque
+
+      class Queue:
+          def __init__(self):
+              self.items = deque()
+
+          def enqueue(self, item):
+              self.items.append(item)
+
+          def dequeue(self):
+              if not self.is_empty():
+                  return self.items.popleft()
+              raise IndexError("Queue is empty")
+
+          def front(self):
+              if not self.is_empty():
+                  return self.items[0]
+              raise IndexError("Queue is empty")
+
+          def is_empty(self):
+              return len(self.items) == 0
+
+          def size(self):
+              return len(self.items)
+
+  - id: hash_map
+    intent: "write a hash map hash table implementation"
+    keywords: "hashmap hashtable dictionary put get delete collision chaining python"
+    code: |
+      class HashMap:
+          def __init__(self, size=100):
+              self.size = size
+              self.table = [[] for _ in range(size)]
+
+          def _hash(self, key):
+              return hash(key) % self.size
+
+          def put(self, key, value):
+              idx = self._hash(key)
+              for i, (k, v) in enumerate(self.table[idx]):
+                  if k == key:
+                      self.table[idx][i] = (key, value)
+                      return
+              self.table[idx].append((key, value))
+
+          def get(self, key):
+              idx = self._hash(key)
+              for k, v in self.table[idx]:
+                  if k == key:
+                      return v
+              raise KeyError(key)
+
+          def delete(self, key):
+              idx = self._hash(key)
+              for i, (k, v) in enumerate(self.table[idx]):
+                  if k == key:
+                      del self.table[idx][i]
+                      return
+              raise KeyError(key)
+
+  - id: graph_adjacency
+    intent: "write a graph using adjacency list"
+    keywords: "graph adjacency list bfs dfs traversal python"
+    code: |
+      from collections import defaultdict, deque
+
+      class Graph:
+          def __init__(self, directed=False):
+              self.graph = defaultdict(list)
+              self.directed = directed
+
+          def add_edge(self, u, v):
+              self.graph[u].append(v)
+              if not self.directed:
+                  self.graph[v].append(u)
+
+          def bfs(self, start):
+              visited = set()
+              queue = deque([start])
+              visited.add(start)
+              result = []
+              while queue:
+                  node = queue.popleft()
+                  result.append(node)
+                  for neighbor in self.graph[node]:
+                      if neighbor not in visited:
+                          visited.add(neighbor)
+                          queue.append(neighbor)
+              return result
+
+          def dfs(self, start, visited=None):
+              if visited is None:
+                  visited = set()
+              visited.add(start)
+              result = [start]
+              for neighbor in self.graph[start]:
+                  if neighbor not in visited:
+                      result.extend(self.dfs(neighbor, visited))
+              return result
+
+  - id: heap_priority_queue
+    intent: "write a priority queue min heap max heap"
+    keywords: "heap priority queue heapq min max push pop python"
+    code: |
+      import heapq
+
+      class PriorityQueue:
+          def __init__(self, min_heap=True):
+              self.heap = []
+              self.multiplier = 1 if min_heap else -1
+
+          def push(self, priority, item):
+              heapq.heappush(self.heap, (self.multiplier * priority, item))
+
+          def pop(self):
+              if self.heap:
+                  priority, item = heapq.heappop(self.heap)
+                  return (self.multiplier * priority, item)
+              raise IndexError("Priority queue is empty")
+
+          def peek(self):
+              if self.heap:
+                  priority, item = self.heap[0]
+                  return (self.multiplier * priority, item)
+              raise IndexError("Priority queue is empty")
+
+          def is_empty(self):
+              return len(self.heap) == 0
+
+  # ── Python: Algorithms ──────────────────────────────────────
+
+  - id: binary_search
+    intent: "write binary search algorithm"
+    keywords: "binary search sorted array find element ologn python"
+    code: |
+      def binary_search(arr, target):
+          left, right = 0, len(arr) - 1
+          while left <= right:
+              mid = (left + right) // 2
+              if arr[mid] == target:
+                  return mid
+              elif arr[mid] < target:
+                  left = mid + 1
+              else:
+                  right = mid - 1
+          return -1
+
+  - id: merge_sort
+    intent: "write merge sort algorithm"
+    keywords: "merge sort divide conquer sorting nlogn python"
+    code: |
+      def merge_sort(arr):
+          if len(arr) <= 1:
+              return arr
+          mid = len(arr) // 2
+          left = merge_sort(arr[:mid])
+          right = merge_sort(arr[mid:])
+          return merge(left, right)
+
+      def merge(left, right):
+          result = []
+          i = j = 0
+          while i < len(left) and j < len(right):
+              if left[i] <= right[j]:
+                  result.append(left[i])
+                  i += 1
+              else:
+                  result.append(right[j])
+                  j += 1
+          result.extend(left[i:])
+          result.extend(right[j:])
+          return result
+
+  - id: quick_sort
+    intent: "write quick sort algorithm"
+    keywords: "quick sort partition pivot sorting nlogn python"
+    code: |
+      def quick_sort(arr):
+          if len(arr) <= 1:
+              return arr
+          pivot = arr[len(arr) // 2]
+          left = [x for x in arr if x < pivot]
+          middle = [x for x in arr if x == pivot]
+          right = [x for x in arr if x > pivot]
+          return quick_sort(left) + middle + quick_sort(right)
+
+  - id: bubble_sort
+    intent: "write bubble sort algorithm"
+    keywords: "bubble sort simple sorting swap python"
+    code: |
+      def bubble_sort(arr):
+          n = len(arr)
+          for i in range(n):
+              swapped = False
+              for j in range(0, n - i - 1):
+                  if arr[j] > arr[j + 1]:
+                      arr[j], arr[j + 1] = arr[j + 1], arr[j]
+                      swapped = True
+              if not swapped:
+                  break
+          return arr
+
+  - id: fibonacci
+    intent: "write fibonacci sequence generator"
+    keywords: "fibonacci fib sequence dynamic programming memoization python"
+    code: |
+      def fibonacci(n):
+          if n <= 0:
+              return []
+          elif n == 1:
+              return [0]
+          fib = [0, 1]
+          for i in range(2, n):
+              fib.append(fib[i-1] + fib[i-2])
+          return fib
+
+      # Recursive with memoization
+      from functools import lru_cache
+
+      @lru_cache(maxsize=None)
+      def fib(n):
+          if n < 2:
+              return n
+          return fib(n - 1) + fib(n - 2)
+
+  - id: factorial
+    intent: "write factorial function recursive iterative"
+    keywords: "factorial recursive iterative math python"
+    code: |
+      def factorial_iterative(n):
+          result = 1
+          for i in range(2, n + 1):
+              result *= i
+          return result
+
+      def factorial_recursive(n):
+          if n <= 1:
+              return 1
+          return n * factorial_recursive(n - 1)
+
+  - id: palindrome_check
+    intent: "write a palindrome checker function"
+    keywords: "palindrome check string reverse compare python"
+    code: |
+      def is_palindrome(s):
+          s = s.lower().replace(" ", "")
+          return s == s[::-1]
+
+      def is_palindrome_number(n):
+          s = str(n)
+          return s == s[::-1]
+
+  - id: two_sum
+    intent: "write two sum problem solution"
+    keywords: "two sum target pair hash map leetcode python"
+    code: |
+      def two_sum(nums, target):
+          seen = {}
+          for i, num in enumerate(nums):
+              complement = target - num
+              if complement in seen:
+                  return [seen[complement], i]
+              seen[num] = i
+          return []
+
+  - id: reverse_string
+    intent: "write a string reversal function"
+    keywords: "reverse string characters python"
+    code: |
+      def reverse_string(s):
+          return s[::-1]
+
+      def reverse_words(s):
+          return ' '.join(s.split()[::-1])
+
+  # ── Python: File I/O ──────────────────────────────────────
+
+  - id: file_read_write
+    intent: "write file read write operations python"
+    keywords: "file read write open close text io python"
+    code: |
+      # Read file
+      with open("input.txt", "r") as f:
+          content = f.read()
+
+      # Read lines
+      with open("input.txt", "r") as f:
+          lines = f.readlines()
+
+      # Write file
+      with open("output.txt", "w") as f:
+          f.write("Hello, World!\n")
+
+      # Append to file
+      with open("output.txt", "a") as f:
+          f.write("Another line\n")
+
+  - id: csv_read_write
+    intent: "write csv file read write operations"
+    keywords: "csv read write reader writer dictreader file python"
+    code: |
+      import csv
+
+      # Read CSV
+      with open("data.csv", "r") as f:
+          reader = csv.DictReader(f)
+          for row in reader:
+              print(row)
+
+      # Write CSV
+      data = [{"name": "Alice", "age": 30}, {"name": "Bob", "age": 25}]
+      with open("output.csv", "w", newline="") as f:
+          writer = csv.DictWriter(f, fieldnames=["name", "age"])
+          writer.writeheader()
+          writer.writerows(data)
+
+  - id: json_read_write
+    intent: "write json file read write parse operations"
+    keywords: "json read write load dump parse file python"
+    code: |
+      import json
+
+      # Read JSON
+      with open("data.json", "r") as f:
+          data = json.load(f)
+
+      # Write JSON
+      data = {"name": "Alice", "age": 30, "scores": [95, 87, 92]}
+      with open("output.json", "w") as f:
+          json.dump(data, f, indent=2)
+
+      # Parse JSON string
+      json_str = '{"key": "value"}'
+      parsed = json.loads(json_str)
+
+  # ── Python: Classes & OOP ──────────────────────────────────
+
+  - id: class_basic
+    intent: "write a basic python class with constructor methods"
+    keywords: "class init self method constructor oop python"
+    code: |
+      class Person:
+          def __init__(self, name, age):
+              self.name = name
+              self.age = age
+
+          def greet(self):
+              return f"Hello, I'm {self.name} and I'm {self.age} years old."
+
+          def __str__(self):
+              return f"Person({self.name}, {self.age})"
+
+          def __repr__(self):
+              return self.__str__()
+
+  - id: class_inheritance
+    intent: "write class inheritance polymorphism example"
+    keywords: "class inheritance super child parent polymorphism oop python"
+    code: |
+      class Animal:
+          def __init__(self, name):
+              self.name = name
+
+          def speak(self):
+              raise NotImplementedError("Subclass must implement speak()")
+
+      class Dog(Animal):
+          def speak(self):
+              return f"{self.name} says Woof!"
+
+      class Cat(Animal):
+          def speak(self):
+              return f"{self.name} says Meow!"
+
+      # Usage
+      animals = [Dog("Rex"), Cat("Whiskers")]
+      for animal in animals:
+          print(animal.speak())
+
+  - id: decorator
+    intent: "write a python decorator function"
+    keywords: "decorator wrapper functools wraps timing logging python"
+    code: |
+      import functools
+      import time
+
+      def timer(func):
+          @functools.wraps(func)
+          def wrapper(*args, **kwargs):
+              start = time.time()
+              result = func(*args, **kwargs)
+              end = time.time()
+              print(f"{func.__name__} took {end - start:.4f}s")
+              return result
+          return wrapper
+
+      @timer
+      def slow_function():
+          time.sleep(1)
+          return "Done"
+
+  # ── Python: Error Handling ──────────────────────────────────
+
+  - id: try_except
+    intent: "write try except error handling exception"
+    keywords: "try except finally raise catch error handling exception python"
+    code: |
+      try:
+          result = 10 / 0
+      except ZeroDivisionError as e:
+          print(f"Error: {e}")
+      except (TypeError, ValueError) as e:
+          print(f"Type/Value error: {e}")
+      except Exception as e:
+          print(f"Unexpected error: {e}")
+      finally:
+          print("This always runs")
+
+      # Custom exception
+      class CustomError(Exception):
+          def __init__(self, message, code=None):
+              super().__init__(message)
+              self.code = code
+
+  # ── Python: List Comprehensions & Generators ────────────────
+
+  - id: list_comprehension
+    intent: "write list comprehension examples"
+    keywords: "list comprehension filter map lambda generator python"
+    code: |
+      # Basic
+      squares = [x**2 for x in range(10)]
+
+      # With condition
+      evens = [x for x in range(20) if x % 2 == 0]
+
+      # Nested
+      matrix = [[i+j for j in range(3)] for i in range(3)]
+
+      # Dictionary comprehension
+      word_lengths = {word: len(word) for word in ["hello", "world", "python"]}
+
+      # Set comprehension
+      unique_lengths = {len(word) for word in ["hi", "hello", "hey"]}
+
+      # Generator expression (memory efficient)
+      sum_of_squares = sum(x**2 for x in range(1000000))
+
+  # ── Python: API / Web ──────────────────────────────────────
+
+  - id: flask_app
+    intent: "write a flask web application api"
+    keywords: "flask web app api route server endpoint python"
+    code: |
+      from flask import Flask, request, jsonify
+
+      app = Flask(__name__)
+
+      @app.route("/")
+      def home():
+          return jsonify({"message": "Hello, World!"})
+
+      @app.route("/api/data", methods=["GET", "POST"])
+      def data():
+          if request.method == "POST":
+              body = request.get_json()
+              return jsonify({"received": body}), 201
+          return jsonify({"items": [1, 2, 3]})
+
+      if __name__ == "__main__":
+          app.run(debug=True, port=5000)
+
+  - id: fastapi_app
+    intent: "write a fastapi web application api"
+    keywords: "fastapi api async endpoint uvicorn pydantic python"
+    code: |
+      from fastapi import FastAPI
+      from pydantic import BaseModel
+
+      app = FastAPI()
+
+      class Item(BaseModel):
+          name: str
+          price: float
+          quantity: int = 1
+
+      @app.get("/")
+      async def root():
+          return {"message": "Hello, World!"}
+
+      @app.post("/items/")
+      async def create_item(item: Item):
+          total = item.price * item.quantity
+          return {"item": item, "total": total}
+
+      # Run: uvicorn main:app --reload
+
+  - id: requests_api
+    intent: "write http requests get post api call"
+    keywords: "requests http get post api call response json python"
+    code: |
+      import requests
+
+      # GET request
+      response = requests.get("https://api.example.com/data")
+      data = response.json()
+      print(response.status_code)
+
+      # POST request
+      payload = {"name": "Alice", "age": 30}
+      response = requests.post("https://api.example.com/users", json=payload)
+      print(response.json())
+
+      # With headers and auth
+      headers = {"Authorization": "Bearer YOUR_TOKEN"}
+      response = requests.get("https://api.example.com/secure", headers=headers)
+
+  # ── Python: Database ──────────────────────────────────────
+
+  - id: sqlite_crud
+    intent: "write sqlite database crud operations"
+    keywords: "sqlite database create read update delete crud sql python"
+    code: |
+      import sqlite3
+
+      # Connect (creates file if not exists)
+      conn = sqlite3.connect("database.db")
+      cursor = conn.cursor()
+
+      # Create table
+      cursor.execute("""
+          CREATE TABLE IF NOT EXISTS users (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              name TEXT NOT NULL,
+              email TEXT UNIQUE,
+              age INTEGER
+          )
+      """)
+
+      # Insert
+      cursor.execute("INSERT INTO users (name, email, age) VALUES (?, ?, ?)",
+                      ("Alice", "alice@example.com", 30))
+
+      # Read
+      cursor.execute("SELECT * FROM users WHERE age > ?", (25,))
+      rows = cursor.fetchall()
+
+      # Update
+      cursor.execute("UPDATE users SET age = ? WHERE name = ?", (31, "Alice"))
+
+      # Delete
+      cursor.execute("DELETE FROM users WHERE name = ?", ("Alice",))
+
+      conn.commit()
+      conn.close()
+
+  # ── Python: Threading & Async ──────────────────────────────
+
+  - id: threading_basic
+    intent: "write python threading multi thread example"
+    keywords: "threading thread concurrent parallel lock queue python"
+    code: |
+      import threading
+      import time
+
+      def worker(name, seconds):
+          print(f"Thread {name} starting")
+          time.sleep(seconds)
+          print(f"Thread {name} done")
+
+      threads = []
+      for i in range(5):
+          t = threading.Thread(target=worker, args=(f"T{i}", i))
+          threads.append(t)
+          t.start()
+
+      for t in threads:
+          t.join()
+
+      print("All threads completed")
+
+  - id: async_await
+    intent: "write async await asyncio example"
+    keywords: "async await asyncio gather concurrent coroutine python"
+    code: |
+      import asyncio
+
+      async def fetch_data(name, delay):
+          print(f"Fetching {name}...")
+          await asyncio.sleep(delay)
+          return f"{name} data"
+
+      async def main():
+          results = await asyncio.gather(
+              fetch_data("users", 2),
+              fetch_data("posts", 1),
+              fetch_data("comments", 3),
+          )
+          for r in results:
+              print(r)
+
+      asyncio.run(main())
+
+  # ── Python: Common Patterns ────────────────────────────────
+
+  - id: singleton
+    intent: "write singleton design pattern"
+    keywords: "singleton design pattern instance single class python"
+    code: |
+      class Singleton:
+          _instance = None
+
+          def __new__(cls, *args, **kwargs):
+              if cls._instance is None:
+                  cls._instance = super().__new__(cls)
+              return cls._instance
+
+          def __init__(self, value=None):
+              if not hasattr(self, '_initialized'):
+                  self.value = value
+                  self._initialized = True
+
+  - id: observer_pattern
+    intent: "write observer pattern event listener"
+    keywords: "observer pattern event listener publish subscribe callback python"
+    code: |
+      class EventEmitter:
+          def __init__(self):
+              self._listeners = {}
+
+          def on(self, event, callback):
+              if event not in self._listeners:
+                  self._listeners[event] = []
+              self._listeners[event].append(callback)
+
+          def emit(self, event, *args, **kwargs):
+              for callback in self._listeners.get(event, []):
+                  callback(*args, **kwargs)
+
+          def off(self, event, callback):
+              if event in self._listeners:
+                  self._listeners[event].remove(callback)
+
+  - id: context_manager
+    intent: "write a context manager with statement"
+    keywords: "context manager with statement enter exit resource python"
+    code: |
+      class FileManager:
+          def __init__(self, filename, mode):
+              self.filename = filename
+              self.mode = mode
+              self.file = None
+
+          def __enter__(self):
+              self.file = open(self.filename, self.mode)
+              return self.file
+
+          def __exit__(self, exc_type, exc_val, exc_tb):
+              if self.file:
+                  self.file.close()
+              return False  # Don't suppress exceptions
+
+      # Usage
+      with FileManager("test.txt", "w") as f:
+          f.write("Hello!")
+
+  # ── Python: Data Processing ────────────────────────────────
+
+  - id: pandas_basics
+    intent: "write pandas dataframe basic operations"
+    keywords: "pandas dataframe read csv filter groupby sort merge python"
+    code: |
+      import pandas as pd
+
+      # Create DataFrame
+      df = pd.DataFrame({
+          "name": ["Alice", "Bob", "Charlie"],
+          "age": [30, 25, 35],
+          "salary": [70000, 50000, 90000]
+      })
+
+      # Read CSV
+      # df = pd.read_csv("data.csv")
+
+      # Filter
+      young = df[df["age"] < 30]
+
+      # Sort
+      sorted_df = df.sort_values("salary", ascending=False)
+
+      # Group by
+      avg_salary = df.groupby("age")["salary"].mean()
+
+      # New column
+      df["bonus"] = df["salary"] * 0.1
+
+      # Save
+      df.to_csv("output.csv", index=False)
+
+  - id: matplotlib_plot
+    intent: "write matplotlib chart plot graph"
+    keywords: "matplotlib plot chart graph line bar pie scatter figure python"
+    code: |
+      import matplotlib.pyplot as plt
+
+      # Line plot
+      x = [1, 2, 3, 4, 5]
+      y = [2, 4, 6, 8, 10]
+      plt.figure(figsize=(10, 6))
+      plt.plot(x, y, marker='o', label='Data')
+      plt.xlabel('X Axis')
+      plt.ylabel('Y Axis')
+      plt.title('Sample Plot')
+      plt.legend()
+      plt.grid(True)
+      plt.savefig('plot.png', dpi=150)
+      plt.show()
+
+  # ── Python: Testing ────────────────────────────────────────
+
+  - id: unittest_example
+    intent: "write unit test unittest example"
+    keywords: "unittest test case assert setup teardown testing python"
+    code: |
+      import unittest
+
+      def add(a, b):
+          return a + b
+
+      class TestAdd(unittest.TestCase):
+          def setUp(self):
+              self.x = 10
+              self.y = 20
+
+          def test_add_positive(self):
+              self.assertEqual(add(3, 5), 8)
+
+          def test_add_negative(self):
+              self.assertEqual(add(-1, -1), -2)
+
+          def test_add_zero(self):
+              self.assertEqual(add(0, 0), 0)
+
+          def tearDown(self):
+              pass
+
+      if __name__ == "__main__":
+          unittest.main()
+
+  # ── Python: String Manipulation ────────────────────────────
+
+  - id: regex_patterns
+    intent: "write regex regular expression patterns"
+    keywords: "regex regular expression match search findall pattern replace python"
+    code: |
+      import re
+
+      text = "Contact us at support@example.com or admin@test.org"
+
+      # Find all emails
+      emails = re.findall(r'[\w.+-]+@[\w-]+\.[\w.]+', text)
+
+      # Search for pattern
+      match = re.search(r'\d{3}-\d{4}', "Call 555-1234")
+      if match:
+          print(match.group())
+
+      # Replace
+      cleaned = re.sub(r'[^a-zA-Z0-9\s]', '', "Hello, World!")
+
+      # Validate email
+      def is_valid_email(email):
+          pattern = r'^[\w.+-]+@[\w-]+\.[\w.]+$'
+          return bool(re.match(pattern, email))
+
+  # ── JavaScript / Web ──────────────────────────────────────
+
+  - id: js_fetch_api
+    intent: "write javascript fetch api call"
+    keywords: "javascript fetch api get post async await json"
+    code: |
+      // GET request
+      async function getData() {
+          const response = await fetch('https://api.example.com/data');
+          const data = await response.json();
+          console.log(data);
+      }
+
+      // POST request
+      async function postData(payload) {
+          const response = await fetch('https://api.example.com/data', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+          });
+          return await response.json();
+      }
+
+  - id: react_component
+    intent: "write react component functional hooks"
+    keywords: "react component functional useState useEffect hooks jsx"
+    code: |
+      import React, { useState, useEffect } from 'react';
+
+      function App() {
+          const [count, setCount] = useState(0);
+          const [data, setData] = useState(null);
+
+          useEffect(() => {
+              fetch('/api/data')
+                  .then(res => res.json())
+                  .then(setData);
+          }, []);
+
+          return (
+              <div>
+                  <h1>Count: {count}</h1>
+                  <button onClick={() => setCount(count + 1)}>Increment</button>
+                  {data && <pre>{JSON.stringify(data, null, 2)}</pre>}
+              </div>
+          );
+      }
+
+      export default App;
+
+  - id: express_server
+    intent: "write express node server api"
+    keywords: "express nodejs server api route middleware rest"
+    code: |
+      const express = require('express');
+      const app = express();
+      const PORT = 3000;
+
+      app.use(express.json());
+
+      let items = [];
+
+      app.get('/api/items', (req, res) => {
+          res.json(items);
+      });
+
+      app.post('/api/items', (req, res) => {
+          const item = { id: Date.now(), ...req.body };
+          items.push(item);
+          res.status(201).json(item);
+      });
+
+      app.delete('/api/items/:id', (req, res) => {
+          items = items.filter(i => i.id !== parseInt(req.params.id));
+          res.json({ message: 'Deleted' });
+      });
+
+      app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+
+  # ── HTML/CSS ───────────────────────────────────────────────
+
+  - id: html_boilerplate
+    intent: "write html boilerplate template starter"
+    keywords: "html boilerplate template starter page basic css link"
+    code: |
+      <!DOCTYPE html>
+      <html lang="en">
+      <head>
+          <meta charset="UTF-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <title>My Page</title>
+          <style>
+              * { margin: 0; padding: 0; box-sizing: border-box; }
+              body { font-family: Arial, sans-serif; line-height: 1.6; }
+          </style>
+      </head>
+      <body>
+          <header><h1>Hello World</h1></header>
+          <main>
+              <p>Content goes here</p>
+          </main>
+          <script>
+              console.log("Page loaded");
+          </script>
+      </body>
+      </html>
+
+  - id: css_flexbox
+    intent: "write css flexbox layout center"
+    keywords: "css flexbox flex layout center align justify row column"
+    code: |
+      .container {
+          display: flex;
+          justify-content: center;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 16px;
+          min-height: 100vh;
+      }
+
+      .card {
+          flex: 1 1 300px;
+          max-width: 400px;
+          padding: 20px;
+          border-radius: 8px;
+          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+      }
+
+  - id: css_grid
+    intent: "write css grid layout responsive"
+    keywords: "css grid layout responsive template columns rows gap"
+    code: |
+      .grid-container {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+          gap: 20px;
+          padding: 20px;
+      }
+
+      .grid-item {
+          padding: 20px;
+          background: #f4f4f4;
+          border-radius: 8px;
+          text-align: center;
+      }
+
+  # ── Python: Common Scripts ─────────────────────────────────
+
+  - id: argparse_cli
+    intent: "write argparse command line argument parser cli"
+    keywords: "argparse cli command line arguments parser terminal python"
+    code: |
+      import argparse
+
+      def main():
+          parser = argparse.ArgumentParser(description="My CLI tool")
+          parser.add_argument("input", help="Input file path")
+          parser.add_argument("-o", "--output", default="output.txt", help="Output path")
+          parser.add_argument("-v", "--verbose", action="store_true", help="Verbose output")
+          parser.add_argument("-n", "--count", type=int, default=10, help="Number of items")
+
+          args = parser.parse_args()
+
+          if args.verbose:
+              print(f"Input: {args.input}")
+              print(f"Output: {args.output}")
+              print(f"Count: {args.count}")
+
+      if __name__ == "__main__":
+          main()
+
+  - id: logging_setup
+    intent: "write python logging setup configuration"
+    keywords: "logging logger setup config file handler formatter level python"
+    code: |
+      import logging
+
+      # Setup
+      logging.basicConfig(
+          level=logging.INFO,
+          format="%(asctime)s [%(levelname)-8s] %(name)s: %(message)s",
+          handlers=[
+              logging.FileHandler("app.log"),
+              logging.StreamHandler()
+          ]
+      )
+
+      logger = logging.getLogger(__name__)
+
+      # Usage
+      logger.debug("Debug message")
+      logger.info("Info message")
+      logger.warning("Warning message")
+      logger.error("Error message")
+      logger.critical("Critical message")
+
+  - id: env_variables
+    intent: "write environment variables dotenv config"
+    keywords: "environment variables dotenv config env secrets python"
+    code: |
+      import os
+      from dotenv import load_dotenv
+
+      # Load .env file
+      load_dotenv()
+
+      # Read variables
+      DB_HOST = os.getenv("DB_HOST", "localhost")
+      DB_PORT = int(os.getenv("DB_PORT", "5432"))
+      SECRET_KEY = os.getenv("SECRET_KEY")
+      DEBUG = os.getenv("DEBUG", "False").lower() == "true"
+
+      print(f"Database: {DB_HOST}:{DB_PORT}")
+
+  - id: for_loop_patterns
+    intent: "write for loop examples range enumerate zip"
+    keywords: "for loop range enumerate zip iterate list dictionary python"
+    code: |
+      # Basic range
+      for i in range(10):
+          print(i)
+
+      # With enumerate (index + value)
+      fruits = ["apple", "banana", "cherry"]
+      for i, fruit in enumerate(fruits):
+          print(f"{i}: {fruit}")
+
+      # Zip two lists
+      names = ["Alice", "Bob"]
+      ages = [30, 25]
+      for name, age in zip(names, ages):
+          print(f"{name} is {age}")
+
+      # Dictionary
+      data = {"a": 1, "b": 2, "c": 3}
+      for key, value in data.items():
+          print(f"{key} = {value}")
+
+  - id: swap_variables
+    intent: "write swap two variables numbers"
+    keywords: "swap two variables numbers exchange temp python"
+    code: |
+      # Python swap (no temp variable needed)
+      a, b = 10, 20
+      a, b = b, a
+      print(f"a={a}, b={b}")  # a=20, b=10
+
+      # Swap array elements
+      def swap_array(arr, i, j):
+          arr[i], arr[j] = arr[j], arr[i]
+
+  - id: input_output
+    intent: "write input output print user input"
+    keywords: "input output print user keyboard read integer string python"
+    code: |
+      # String input
+      name = input("Enter your name: ")
+      print(f"Hello, {name}!")
+
+      # Integer input
+      age = int(input("Enter your age: "))
+
+      # Multiple inputs
+      x, y = map(int, input("Enter two numbers: ").split())
+      print(f"Sum: {x + y}")
+
+      # List input
+      numbers = list(map(int, input("Enter numbers: ").split()))
+      print(f"Numbers: {numbers}")
+
+  - id: matrix_operations
+    intent: "write matrix operations 2d array"
+    keywords: "matrix 2d array multiply transpose add operations python"
+    code: |
+      # Create matrix
+      matrix = [[1, 2, 3],
+                 [4, 5, 6],
+                 [7, 8, 9]]
+
+      # Transpose
+      transpose = [[matrix[j][i] for j in range(len(matrix))]
+                    for i in range(len(matrix[0]))]
+
+      # Matrix multiply
+      def multiply(A, B):
+          rows_A, cols_A = len(A), len(A[0])
+          cols_B = len(B[0])
+          result = [[0] * cols_B for _ in range(rows_A)]
+          for i in range(rows_A):
+              for j in range(cols_B):
+                  for k in range(cols_A):
+                      result[i][j] += A[i][k] * B[k][j]
+          return result
+
+  - id: print_pattern
+    intent: "write print star pattern pyramid triangle"
+    keywords: "print pattern star pyramid triangle diamond nested loop python"
+    code: |
+      n = 5
+
+      # Right triangle
+      for i in range(1, n + 1):
+          print("* " * i)
+
+      # Pyramid
+      for i in range(1, n + 1):
+          print(" " * (n - i) + "* " * i)
+
+      # Diamond
+      for i in range(1, n + 1):
+          print(" " * (n - i) + "* " * i)
+      for i in range(n - 1, 0, -1):
+          print(" " * (n - i) + "* " * i)
+
+  - id: prime_number
+    intent: "write prime number checker sieve"
+    keywords: "prime number check sieve eratosthenes generate find python"
+    code: |
+      def is_prime(n):
+          if n < 2:
+              return False
+          for i in range(2, int(n**0.5) + 1):
+              if n % i == 0:
+                  return False
+          return True
+
+      # Sieve of Eratosthenes
+      def sieve(limit):
+          primes = [True] * (limit + 1)
+          primes[0] = primes[1] = False
+          for i in range(2, int(limit**0.5) + 1):
+              if primes[i]:
+                  for j in range(i*i, limit + 1, i):
+                      primes[j] = False
+          return [i for i, p in enumerate(primes) if p]
+
+  - id: calculator
+    intent: "write calculator program basic arithmetic"
+    keywords: "calculator add subtract multiply divide arithmetic operations python"
+    code: |
+      def calculator():
+          print("Calculator")
+          print("1. Add  2. Subtract  3. Multiply  4. Divide")
+
+          choice = input("Choose operation (1-4): ")
+          a = float(input("First number: "))
+          b = float(input("Second number: "))
+
+          if choice == "1":
+              print(f"Result: {a + b}")
+          elif choice == "2":
+              print(f"Result: {a - b}")
+          elif choice == "3":
+              print(f"Result: {a * b}")
+          elif choice == "4":
+              if b != 0:
+                  print(f"Result: {a / b}")
+              else:
+                  print("Error: Division by zero!")
+
+      calculator()
+
+  - id: class_student
+    intent: "write student class management system"
+    keywords: "student class grade marks management average python"
+    code: |
+      class Student:
+          def __init__(self, name, roll_no):
+              self.name = name
+              self.roll_no = roll_no
+              self.marks = {}
+
+          def add_mark(self, subject, mark):
+              self.marks[subject] = mark
+
+          def get_average(self):
+              if not self.marks:
+                  return 0
+              return sum(self.marks.values()) / len(self.marks)
+
+          def get_grade(self):
+              avg = self.get_average()
+              if avg >= 90: return "A+"
+              elif avg >= 80: return "A"
+              elif avg >= 70: return "B"
+              elif avg >= 60: return "C"
+              elif avg >= 50: return "D"
+              else: return "F"
+
+          def display(self):
+              print(f"Name: {self.name} | Roll: {self.roll_no}")
+              for subject, mark in self.marks.items():
+                  print(f"  {subject}: {mark}")
+              print(f"  Average: {self.get_average():.1f} | Grade: {self.get_grade()}")

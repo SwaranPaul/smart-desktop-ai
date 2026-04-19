@@ -107,6 +107,13 @@ def _do_autotype_execute(progress_cb, cmd_data: dict):
 
 # ── API Endpoints ──────────────────────────────────────────────
 
+@app.get("/")
+def read_root():
+    return {
+        "message": "Smart Desktop AI Engine is running!",
+        "endpoints": ["/health", "/analyze", "/explain", "/autotype/calculate", "/autotype/execute"]
+    }
+
 @app.get("/health")
 def health_check():
     return {"status": "ok"}

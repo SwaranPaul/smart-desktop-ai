@@ -16,6 +16,7 @@ from __future__ import annotations
 import logging
 import threading
 import tkinter as tk
+import tkinter.filedialog as filedialog
 from typing import Callable, Optional
 
 import customtkinter as ctk
@@ -53,8 +54,8 @@ class AgentOverlay(ctk.CTk):
         self,
         on_analyze: Callable[[Callable[[str], None]], None],
         on_explain: Callable[[Callable[[str], None]], None],
-        on_continue: Callable[[Callable[[str], None]], None],
         on_autotype: Callable[[Callable[[str], None]], None],
+        on_chat_autotype: Callable[[Callable[[str], None]], None],
         on_goal_changed: Optional[Callable[[str], None]] = None,
         on_stop: Optional[Callable[[], None]] = None,
     ) -> None:
@@ -62,12 +63,13 @@ class AgentOverlay(ctk.CTk):
 
         self._on_analyze = on_analyze
         self._on_explain = on_explain
-        self._on_continue = on_continue
         self._on_autotype = on_autotype
+        self._on_chat_autotype = on_chat_autotype
         self._on_goal_changed = on_goal_changed
         self._on_stop = on_stop
         self._busy = False
         self._cancel_event = threading.Event()
+        self._uploaded_image_path: Optional[str] = None
 
         # Window setup
         self.title("Smart Desktop AI")
@@ -82,7 +84,9 @@ class AgentOverlay(ctk.CTk):
         self._centre_window()
         self._build_title_bar()
         self._build_goal_bar()
+        self._build_chat_autotype_bar()
         self._build_action_buttons()
+        self._build_image_indicator()
         self._build_terminal_console()
         self._build_output_box()
         self._build_resize_grip()
@@ -131,11 +135,6 @@ class AgentOverlay(ctk.CTk):
             text_color=COL.text_primary, anchor="w")
         title_lbl.pack(side="left", padx=12)
 
-        # Ollama status dot
-        self._status_dot = ctk.CTkLabel(
-            bar, text="●", font=(FNT.ui_family, 12),
-            text_color="#FF4444", anchor="w")  # red = disconnected until checked
-        self._status_dot.pack(side="left", padx=2)
 
         hint_lbl = ctk.CTkLabel(
             bar, text="Ctrl+Alt+Space",
@@ -196,6 +195,43 @@ class AgentOverlay(ctk.CTk):
         self._goal_entry.bind("<Return>", self._on_goal_entry)
         self._goal_entry.bind("<FocusOut>", self._on_goal_entry)
 
+    def _build_chat_autotype_bar(self) -> None:
+        """Chat-to-autotype input field — what the model should write."""
+        frame = ctk.CTkFrame(self, fg_color=COL.bg_secondary, corner_radius=0)
+        frame.pack(fill="x", pady=(1, 0))
+
+        ctk.CTkLabel(
+            frame, text="💬",
+            font=(FNT.ui_family, 12),
+            text_color=COL.text_primary,
+        ).pack(side="left", padx=(12, 4), pady=6)
+
+        self._chat_entry = ctk.CTkEntry(
+            frame,
+            placeholder_text="What should I write? (e.g., 'A function to sort a list')",
+            font=(FNT.ui_family, FNT.size_body),
+            fg_color=COL.terminal_bg,
+            text_color=COL.text_primary,
+            border_color=COL.accent_2,
+            border_width=1,
+            corner_radius=6,
+            height=32,
+        )
+        self._chat_entry.pack(side="left", fill="x", expand=True, padx=(0, 8), pady=6)
+        self._chat_entry.bind("<Return>", lambda e: self._handle_chat_autotype())
+
+        self._chat_btn = ctk.CTkButton(
+            frame, text="⌨ Chat & Type",
+            width=110,
+            font=(FNT.ui_family, FNT.size_button, "bold"),
+            text_color=COL.btn_text,
+            fg_color="#D35400",
+            hover_color="#E67E22",
+            corner_radius=6, height=32,
+            command=self._handle_chat_autotype,
+        )
+        self._chat_btn.pack(side="right", padx=(0, 8), pady=6)
+
     def _build_action_buttons(self) -> None:
         frame = ctk.CTkFrame(self, fg_color=COL.bg_secondary, corner_radius=0)
         frame.pack(fill="x", pady=(1, 0))
@@ -203,7 +239,6 @@ class AgentOverlay(ctk.CTk):
         for label, color, cmd in [
             ("🔍  Analyze", COL.btn_analyze, self._handle_analyze),
             ("💡  Explain", COL.btn_explain, self._handle_explain),
-            ("▶  Continue", COL.btn_continue, self._handle_continue),
             ("⌨  Auto-Type", "#9B59B6", self._handle_autotype),
         ]:
             ctk.CTkButton(
@@ -216,18 +251,49 @@ class AgentOverlay(ctk.CTk):
                 command=cmd,
             ).pack(side="left", expand=True, fill="x", padx=6, pady=8)
 
-        # Stop button
-        self._stop_btn = ctk.CTkButton(
-            frame, text="⬛", width=38, height=38, corner_radius=8,
-            fg_color="#4A1515", hover_color="#7B2222", text_color="#FF6B6B",
-            font=(FNT.ui_family, 14, "bold"),
-            command=self._handle_stop,
-        )
-        self._stop_btn.pack(side="left", padx=(2, 6), pady=8)
+        # Upload Image button
+        ctk.CTkButton(
+            frame, text="\U0001f5bc Upload",
+            font=(FNT.ui_family, FNT.size_button, "bold"),
+            text_color=COL.btn_text,
+            fg_color="#2980B9",
+            hover_color="#3498DB",
+            corner_radius=8, height=38,
+            command=self._handle_upload_image,
+        ).pack(side="left", expand=True, fill="x", padx=6, pady=8)
+
+
+
 
         # Divider line
         ctk.CTkFrame(self, height=2, fg_color=COL.accent_1,
                      corner_radius=0).pack(fill="x")
+
+    def _build_image_indicator(self) -> None:
+        """Indicator bar showing the currently loaded image, hidden by default."""
+        self._img_indicator_frame = ctk.CTkFrame(
+            self, fg_color="#1A3045", corner_radius=0, height=32,
+        )
+        # Initially hidden — only packed when an image is loaded
+
+        self._img_indicator_label = ctk.CTkLabel(
+            self._img_indicator_frame,
+            text="",
+            font=(FNT.ui_family, FNT.size_body),
+            text_color="#5DADE2",
+            anchor="w",
+        )
+        self._img_indicator_label.pack(side="left", padx=(12, 4), pady=4)
+
+        ctk.CTkButton(
+            self._img_indicator_frame,
+            text="\u2715",
+            width=26, height=22, corner_radius=4,
+            fg_color="#3D1515", hover_color="#7B2222",
+            text_color="#FF6B6B",
+            font=(FNT.ui_family, 11, "bold"),
+            command=self._clear_uploaded_image,
+        ).pack(side="right", padx=(4, 8), pady=4)
 
     def _build_terminal_console(self) -> None:
         """Hacker-style neon-green terminal — FIXED height, never expands."""
@@ -326,13 +392,16 @@ class AgentOverlay(ctk.CTk):
     # ─────────────────────────────────────────────────────────
 
     def update_status(self, connected: bool) -> None:
-        """Update the Ollama connection status indicator."""
-        color = "#00FF41" if connected else "#FF4444"
-        self.after(0, lambda: self._status_dot.configure(text_color=color))
+        """No-op — status dot removed."""
+        pass
 
     def get_goal(self) -> str:
         """Get the current goal text."""
         return self._goal_entry.get().strip()
+
+    def get_chat_prompt(self) -> str:
+        """Get the current chat-to-autotype prompt text."""
+        return self._chat_entry.get().strip()
 
     def is_busy(self) -> bool:
         return self._busy
@@ -355,16 +424,41 @@ class AgentOverlay(ctk.CTk):
     def _handle_explain(self) -> None:
         self._run_in_thread("Explain", self._on_explain)
 
-    def _handle_continue(self) -> None:
-        self._run_in_thread("Continue", self._on_continue)
 
     def _handle_autotype(self) -> None:
         self._run_in_thread("Auto-Type", self._on_autotype)
+
+    def _handle_chat_autotype(self) -> None:
+        self._run_in_thread("Chat-to-Autotype", self._on_chat_autotype)
 
     def _handle_stop(self) -> None:
         if self._busy:
             self._cancel_event.set()
             self._append_terminal("> ⬛ Stop requested — cancelling...", "error")
+
+    def _handle_upload_image(self) -> None:
+        """Open a file dialog to select an image for analysis."""
+        filetypes = [
+            ("Image files", "*.png *.jpg *.jpeg *.bmp *.webp *.tiff"),
+            ("All files", "*.*"),
+        ]
+        path = filedialog.askopenfilename(
+            title="Select an image to analyze",
+            filetypes=filetypes,
+            parent=self,
+        )
+        if path:
+            self._uploaded_image_path = path
+            fname = path.rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
+            self._img_indicator_label.configure(text=f"\U0001f4ce  {fname}")
+            self._img_indicator_frame.pack(fill="x")
+            self._append_terminal(f"> \U0001f5bc Image loaded: {fname}", "bold")
+
+    def _clear_uploaded_image(self) -> None:
+        """Remove the uploaded image and revert to screen-capture mode."""
+        self._uploaded_image_path = None
+        self._img_indicator_frame.pack_forget()
+        self._append_terminal("> \U0001f5bc Image cleared — back to screen capture mode.", "dim")
 
     def _run_in_thread(
         self,

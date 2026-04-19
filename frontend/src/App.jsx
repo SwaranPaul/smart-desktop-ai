@@ -1,13 +1,24 @@
 import React, { useEffect, useState, useRef } from 'react'
 import { io } from 'socket.io-client'
 import axios from 'axios'
-import { Activity, Brain, Code2, Play, CheckCircle, AlertTriangle, MonitorPlay } from 'lucide-react'
+import { Activity, Brain, Code2, Play, CheckCircle, AlertTriangle, MonitorPlay, MousePointer2, Satellite } from 'lucide-react'
 import { useAgentStore } from './store/useAgentStore'
 
 const SOCKET_URL = window.location.hostname === 'localhost' ? 'http://localhost:3000' : '/'
 const API_URL = '/api'
 
 // --- Components ---
+
+const SourceBadge = ({ source }) => {
+  if (!source) return null;
+  const isOverlay = source === 'overlay';
+  return (
+    <div className={`badge ${isOverlay ? 'overlay' : 'browser'}`}>
+      <Satellite size={10} style={{ marginRight: '4px' }} />
+      Source: {isOverlay ? 'Hotkey Overlay' : 'Browser UI'}
+    </div>
+  );
+}
 
 const PipelineLogs = () => {
   const logs = useAgentStore((state) => state.progressLogs)
@@ -28,16 +39,45 @@ const PipelineLogs = () => {
         <div className="terminal" ref={terminalRef}>
           {logs.map((log, i) => {
             const isError = log.includes('error') || log.includes('⚠');
+            const isOverlay = log.includes('[Overlay]');
             return (
               <div key={i} className="terminal-line" style={{ color: isError ? 'var(--accent-danger)' : undefined }}>
                 <span style={{ opacity: 0.5, marginRight: '8px' }}>
-                  {new Date().toLocaleTimeString('en-US', {hour12:false})}
+                  {isOverlay ? '🛰' : '🌍'} {new Date().toLocaleTimeString('en-US', {hour12:false})}
                 </span>
                 {log}
               </div>
             )
           })}
           {logs.length === 0 && <span style={{ opacity: 0.5 }}>Waiting for actions...</span>}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+const AnalyzeResultPanel = ({ result }) => {
+  if (!result) return null;
+  return (
+    <div className="glass-panel" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+      <div className="panel-header">
+        <MousePointer2 size={18} color="var(--accent-secondary)" /> Screen Context
+        <SourceBadge source={result.source} />
+      </div>
+      <div className="panel-body prose">
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
+          <div>
+            <h3>Active Window</h3>
+            <p className="highlight-text">{result.active_window}</p>
+          </div>
+          <div>
+              <h3>Vision Logic</h3>
+              <p>{result.vision_notes}</p>
+          </div>
+        </div>
+        <div>
+          <h3>OCR Ground Truth</h3>
+          <div className="code-block">{result.ocr_text}</div>
         </div>
       </div>
     </div>
@@ -51,6 +91,7 @@ const ConfidenceDisplay = ({ result }) => {
     <div className="glass-panel" style={{ marginBottom: '1.5rem' }}>
       <div className="panel-header">
         <CheckCircle size={18} color="var(--accent-success)" /> Confidence Report
+        <SourceBadge source={result.source} />
       </div>
       <div className="panel-body">
         <div className="confidence-wrapper">
@@ -141,6 +182,7 @@ const ExplanationPanel = ({ result }) => {
     <div className="glass-panel" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
       <div className="panel-header">
         <MonitorPlay size={18} color="var(--accent-primary)" /> Screen Analysis
+        <SourceBadge source={result.source} />
       </div>
       <div className="panel-body prose">
         {result.explanation && (
@@ -156,7 +198,7 @@ const ExplanationPanel = ({ result }) => {
               <AlertTriangle size={16} /> Issues Detected
             </h3>
             <ul>
-              {result.issues.map((issue, i) => <li key={i}>{issue}</li>)}
+              {result.issues.map((issue, i) => <li key={issue}>{issue}</li>)}
             </ul>
           </div>
         )}
@@ -165,7 +207,7 @@ const ExplanationPanel = ({ result }) => {
           <div>
             <h3>RAG Insights</h3>
             <ul>
-              {result.rag_insights.map((insight, i) => <li key={i}>{insight}</li>)}
+              {result.rag_insights.map((insight, i) => <li key={insight}>{insight}</li>)}
             </ul>
           </div>
         )}
@@ -189,35 +231,55 @@ const ExplanationPanel = ({ result }) => {
 }
 
 export default function App() {
-  const { status, setStatus, addProgress, clearProgress, pipelineResult, setPipelineResult, setError } = useAgentStore()
+  const { 
+    status, setStatus, addProgress, clearProgress, 
+    pipelineResult, setPipelineResult, 
+    analyzeResult, setAnalyzeResult,
+    overlayConnected, setOverlayStatus,
+    setError 
+  } = useAgentStore()
+  
   const [selectedSugId, setSelectedSugId] = useState(null)
   
   // Real-time Socket Setup
   useEffect(() => {
     const socket = io(SOCKET_URL)
     
+    // Status from Node Bridge
+    socket.on('overlay_status', (data) => {
+      setOverlayStatus(data.connected);
+    });
+
+    // Hotkey events
+    socket.on('overlay_hotkey', (data) => {
+      addProgress(`> [Overlay] Hotkey: ${data.action.toUpperCase()}`);
+    });
+
+    // Pipeline updates (Logs)
     socket.on('pipeline_update', (data) => {
-      // data from python: { progress: "..." }
-      if (data.progress) addProgress(data.progress)
+      if (data.progress) addProgress(data.progress);
     })
     
+    // Explain complete (from Overlay or Browser)
     socket.on('pipeline_complete', (data) => {
-      addProgress('> [Node.js] Received and parsed final explanation.')
-      setPipelineResult(data)
-      setSelectedSugId(null)
-    })
-    
-    socket.on('pipeline_error', (err) => {
-      addProgress(`> ⛔ [Error] ${err}`)
-      setStatus('idle')
+      addProgress(`> [System] Explanation results synced (${data.source || 'overlay'}).`);
+      setPipelineResult(data);
+      setAnalyzeResult(null); // Clear analyze if we have explanation
+      setSelectedSugId(null);
+      setStatus('idle');
     })
 
-    socket.on('autotype_update', (data) => {
-      if (data.progress) addProgress(data.progress)
-    })
+    // Analyze complete (from Overlay or Browser)
+    socket.on('analyze_complete', (data) => {
+      addProgress(`> [System] Screen analysis synced (${data.source || 'overlay'}).`);
+      setAnalyzeResult(data);
+      setPipelineResult(null); // Clear explain if we have analyze
+      setStatus('idle');
+    });
     
-    socket.on('autotype_execute_update', (data) => {
-      if (data.progress) addProgress(data.progress)
+    socket.on('pipeline_error', (err) => {
+      addProgress(`> ⛔ [Error] ${err}`);
+      setStatus('idle');
     })
 
     return () => socket.disconnect()
@@ -226,13 +288,24 @@ export default function App() {
   const handleExplain = async () => {
     clearProgress()
     setStatus('explaining')
-    addProgress('> Initiated Explain Pipeline...')
+    addProgress('> [Browser] Initiated Explain Pipeline...')
     try {
-       // Fire & Forget HTTP. The socket will give us the result event
        await axios.post(`${API_URL}/explain`)
     } catch (e) {
        addProgress(`> ⛔ HTTP Error: ${e.message}`)
        setStatus('idle')
+    }
+  }
+
+  const handleAnalyze = async () => {
+    clearProgress();
+    setStatus('analyzing');
+    addProgress('> [Browser] Initiated Analyze Pipeline...');
+    try {
+       await axios.post(`${API_URL}/analyze`);
+    } catch (e) {
+       addProgress(`> ⛔ HTTP Error: ${e.message}`);
+       setStatus('idle');
     }
   }
 
@@ -244,40 +317,26 @@ export default function App() {
     addProgress(`> Initiating Auto-Type for suggestion: ${sug.title}`)
     
     try {
-      // 1. Calculate Insertion
       const calcRes = await axios.post(`${API_URL}/autotype/calculate`, { selected_suggestion: sug.title + "\n" + sug.code })
       const calcData = calcRes.data
       
-      if (!calcData.insert_continue_line && !calcData.insert_new_line) {
-         addProgress('> ⚠ Model yielded empty insertion string.')
-         setStatus('idle')
-         return
-      }
-      
-      // Determine what to type
-      // We automatically choose continue_line if incomplete, otherwise new_line.
-      // (This bypasses the messy python CLI prompt, using logic directly)
       let textToType = calcData.insert_continue_line;
       if (!calcData.is_incomplete_line) {
          textToType = calcData.insert_new_line;
       }
       
-      const confirmStr = `Insert this snippet?\n\n${textToType}`
-      if (!window.confirm(confirmStr)) {
+      if (!window.confirm(`Insert this snippet?\n\n${textToType}`)) {
          addProgress('> ⬛ Cancelled by user.')
          setStatus('idle')
          return
       }
       
-      // 2. Execute
-      const cmd = {
+      await axios.post(`${API_URL}/autotype/execute`, {
           action: "type",
           target: "auto-type",
           text: textToType,
           reasoning: "React Auto-Type flow"
-      }
-      addProgress('> Executing insertion via PyAutoGUI...')
-      await axios.post(`${API_URL}/autotype/execute`, cmd)
+      })
       
       addProgress('> ✅ Auto-Type complete.')
     } catch (e) {
@@ -289,28 +348,41 @@ export default function App() {
 
   return (
     <div className="app-container">
-      {/* LEFT SIDEBAR (Controls, Confidence, Logs) */}
+      {/* LEFT SIDEBAR */}
       <div className="sidebar">
         
         <div className="glass-panel">
           <div className="panel-header">
             <Activity size={18} /> OS Agent Controls
+            <div 
+              className={`status-circle ${overlayConnected ? 'connected' : 'disconnected'}`} 
+              title={overlayConnected ? 'Overlay Process Sync Active' : 'Overlay Process Not Detected'}
+            />
           </div>
           <div className="panel-body" style={{ padding: '1rem' }}>
-            <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1rem' }}>
               <button 
                 className={`btn btn-primary ${status === 'explaining' ? 'pulse' : ''}`}
                 onClick={handleExplain}
                 disabled={status !== 'idle'}
-                style={{ flex: 1, justifyContent: 'center' }}
+                style={{ flex: 1, minWidth: '130px', justifyContent: 'center' }}
               >
                 <Brain size={16} /> 
-                {status === 'explaining' ? 'Analyzing...' : 'Analyze & Explain'}
+                {status === 'explaining' ? 'Wait...' : 'Explain'}
+              </button>
+              <button 
+                className={`btn ${status === 'analyzing' ? 'pulse' : ''}`}
+                onClick={handleAnalyze}
+                disabled={status !== 'idle'}
+                style={{ flex: 1, minWidth: '130px', justifyContent: 'center' }}
+              >
+                <MonitorPlay size={16} /> 
+                {status === 'analyzing' ? 'Wait...' : 'Analyze'}
               </button>
             </div>
             {status !== 'idle' && (
               <div style={{ color: 'var(--accent-secondary)', fontSize: '0.85rem', textAlign: 'center' }}>
-                System is currently busy ({status})...
+                {status.toUpperCase()} in progress...
               </div>
             )}
           </div>
@@ -321,9 +393,13 @@ export default function App() {
         
       </div>
 
-      {/* RIGHT SIDE (Explanation, Suggestions) */}
+      {/* RIGHT SIDE */}
       <div className="main-content">
-        <ExplanationPanel result={pipelineResult} />
+        {analyzeResult ? (
+          <AnalyzeResultPanel result={analyzeResult} />
+        ) : (
+          <ExplanationPanel result={pipelineResult} />
+        )}
         
         <div style={{ height: '40%' }}>
           <SuggestionsList 

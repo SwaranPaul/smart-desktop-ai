@@ -218,6 +218,7 @@ def _parse_action(raw_text: str, emit: Callable) -> Optional[ActionCommand]:
 def query_logic_model(
     user_prompt: str,
     progress_callback: Optional[Callable[[str], None]] = None,
+    cancel_event=None,
 ) -> Optional[ActionCommand]:
     """
     Query the logic model and return a validated ActionCommand or None.
@@ -240,8 +241,9 @@ def query_logic_model(
             system=LOGIC_SYSTEM_PROMPT,
             temperature=0.05,
             top_p=0.9,
-            num_predict=300,
+            num_predict=400,
             progress_callback=progress_callback,
+            cancel_event=cancel_event,
         )
     except OllamaError as exc:
         _emit(f"> ERROR: {exc}")
@@ -267,8 +269,9 @@ def query_logic_model(
             system=LOGIC_SYSTEM_PROMPT,
             temperature=0.05,
             top_p=0.9,
-            num_predict=300,
+            num_predict=400,
             progress_callback=progress_callback,
+            cancel_event=cancel_event,
         )
     except OllamaError as exc:
         _emit(f"> ERROR on retry: {exc}")
@@ -292,6 +295,7 @@ def get_next_action(
     goal_section: str = "",
     history_section: str = "",
     progress_callback: Optional[Callable[[str], None]] = None,
+    cancel_event=None,
 ) -> Optional[ActionCommand]:
     """
     Decide the next action given the full screen context.
@@ -304,6 +308,7 @@ def get_next_action(
     goal_section    : formatted goal from context_manager
     history_section : formatted action history from context_manager
     progress_callback : forwarded to query_logic_model
+    cancel_event    : threading.Event for cancellation support
     """
     user_prompt = LOGIC_CONTINUE_PROMPT_TEMPLATE.format(
         ocr_text=ocr_text or "(OCR not available)",
@@ -312,13 +317,14 @@ def get_next_action(
         goal_section=goal_section,
         history_section=history_section,
     )
-    return query_logic_model(user_prompt, progress_callback)
+    return query_logic_model(user_prompt, progress_callback, cancel_event=cancel_event)
 
 
 def get_autotype_insertion(
     ocr_text: str,
     suggestion: str,
     progress_callback: Optional[Callable[[str], None]] = None,
+    cancel_event=None,
 ) -> Optional[AutoTypeCompletion]:
     """
     Calculate precise insertion strings for Auto-Type using the logic model.
@@ -339,6 +345,7 @@ def get_autotype_insertion(
             top_p=0.9,
             num_predict=300,
             progress_callback=progress_callback,
+            cancel_event=cancel_event,
         )
     except OllamaError as exc:
         _emit(f"> ERROR: {exc}")
@@ -353,3 +360,40 @@ def get_autotype_insertion(
         _emit(f"> Auto-Type completion parse failed: {exc}")
         logger.warning(f"Failed to parse AutoType JSON: {raw_text}")
         return None
+
+
+def get_chat_autotype_response(
+    user_prompt: str,
+    ocr_text: str,
+    progress_callback: Optional[Callable[[str], None]] = None,
+    cancel_event=None,
+) -> str:
+    """
+    Get raw code/text from the AI model based on the user's specific chat-to-autotype prompt.
+    """
+    from config import CHAT_AUTOTYPE_PROMPT
+
+    def _emit(msg: str) -> None:
+        logger.debug(msg)
+        if progress_callback:
+            progress_callback(msg)
+
+    prompt = CHAT_AUTOTYPE_PROMPT.format(ocr_text=ocr_text, user_prompt=user_prompt)
+    _emit(f"> Requesting chat-to-autotype response from [{MODELS.logic}]...")
+
+    try:
+        response = generate(
+            model=MODELS.logic,
+            prompt=prompt,
+            temperature=0.1,
+            num_predict=800,
+            progress_callback=progress_callback,
+            cancel_event=cancel_event,
+        )
+        # Remove any leading/trailing code fences if the model failed to follow instructions
+        cleaned = re.sub(r"^```[\w]*\n", "", response.strip())
+        cleaned = re.sub(r"\n```$", "", cleaned)
+        return cleaned.strip()
+    except OllamaError as exc:
+        _emit(f"> ERROR: {exc}")
+        return f"ERROR: {exc}"

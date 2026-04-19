@@ -90,12 +90,11 @@ def stage_download(config: dict) -> None:
         result = verify_dataset(root, ds_name)
         status = "✓" if result["valid"] else "✗"
         logger.info("  %s %-18s — %s", status, ds_name, result["message"])
-        if not result["valid"] and ds_name != "custom_desktop":
+        if not result["valid"] and ds_name != "custom_desktop" and ds_config.get("enabled", True):
             all_valid = False
 
     if not all_valid:
-        logger.warning("Some datasets are missing. Run download instructions:")
-        print_download_instructions()
+        logger.warning("Some enabled datasets are missing data. Run: python -m training.download --dataset all")
 
 
 # ── Stage 2: Load ────────────────────────────────────────────
